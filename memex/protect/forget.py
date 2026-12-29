@@ -7,7 +7,7 @@ atomic deletion across all four stores.
 
 from __future__ import annotations
 
-from typing import Any, Optional
+from typing import Any
 
 from ..config.settings import Settings, get_settings
 from ..db.chroma import ChromaStore
@@ -39,10 +39,10 @@ class ForgetManager:
 
     def __init__(
         self,
-        settings: Optional[Settings] = None,
-        sqlite: Optional[SQLiteDatabase] = None,
-        chroma: Optional[ChromaStore] = None,
-        kuzu: Optional[KuzuGraph] = None,
+        settings: Settings | None = None,
+        sqlite: SQLiteDatabase | None = None,
+        chroma: ChromaStore | None = None,
+        kuzu: KuzuGraph | None = None,
     ):
         self._settings = settings or get_settings()
         self._sqlite = sqlite
@@ -129,6 +129,7 @@ class ForgetManager:
                 if self._sqlite:
                     try:
                         from ..config.settings import DocumentStatus
+
                         self._sqlite.update_document_status(
                             document_id, DocumentStatus.FORGET_FAILED, error=str(e)
                         )

@@ -32,7 +32,11 @@ def build_context(retrieval_results: list) -> str:
 
     parts = []
     for result in retrieval_results:
-        captured = result.captured_at.strftime("%Y-%m-%d") if hasattr(result.captured_at, "strftime") else str(result.captured_at)
+        captured = (
+            result.captured_at.strftime("%Y-%m-%d")
+            if hasattr(result.captured_at, "strftime")
+            else str(result.captured_at)
+        )
         source_header = (
             f"[Source {result.citation_index}] "
             f"(captured: {captured}, from: {result.source_type} — {result.source_path})"

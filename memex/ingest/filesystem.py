@@ -8,13 +8,11 @@ Emits RawDocument objects for new or modified files.
 from __future__ import annotations
 
 import hashlib
-import os
-import threading
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from watchdog.events import FileSystemEventHandler, FileCreatedEvent, FileModifiedEvent
+from watchdog.events import FileCreatedEvent, FileModifiedEvent, FileSystemEventHandler
 from watchdog.observers import Observer
 
 from ..config.settings import Priority, RawDocument, Settings, get_settings
@@ -27,9 +25,20 @@ logger = get_logger("ingest.filesystem")
 
 # File extensions to skip
 _SKIP_EXTENSIONS = {
-    ".git", ".svn", ".hg", "__pycache__", ".tox", ".venv",
-    ".cache", ".mypy_cache", ".pytest_cache", ".ruff_cache",
-    ".node_modules", ".DS_Store", ".tmp", ".swp",
+    ".git",
+    ".svn",
+    ".hg",
+    "__pycache__",
+    ".tox",
+    ".venv",
+    ".cache",
+    ".mypy_cache",
+    ".pytest_cache",
+    ".ruff_cache",
+    ".node_modules",
+    ".DS_Store",
+    ".tmp",
+    ".swp",
 }
 
 # Max file size to ingest (50MB)
@@ -39,7 +48,7 @@ _MAX_FILE_SIZE = 50 * 1024 * 1024
 class _WatchdogHandler(FileSystemEventHandler):
     """Watchdog event handler that converts FS events to RawDocuments."""
 
-    def __init__(self, queue: "IngestionQueue", excluded_exts: set[str]):
+    def __init__(self, queue: IngestionQueue, excluded_exts: set[str]):
         self._queue = queue
         self._excluded_exts = excluded_exts
         self._seen_checksums: set[str] = set()
@@ -109,7 +118,7 @@ class FilesystemIngestor:
 
     source_type = "filesystem"
 
-    def __init__(self, queue: "IngestionQueue", settings: Optional[Settings] = None):
+    def __init__(self, queue: IngestionQueue, settings: Settings | None = None):
         self._settings = settings or get_settings()
         self._queue = queue
         self._observer = Observer()

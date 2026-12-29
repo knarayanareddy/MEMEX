@@ -1,7 +1,5 @@
 """Unit tests for chunking."""
 
-import pytest
-
 from memex.config.settings import ContentType
 from memex.index.chunker import SmartChunker
 
@@ -12,13 +10,15 @@ class TestSmartChunker:
 
     def test_prose_chunking(self):
         """Prose is chunked at paragraph boundaries."""
-        content = "\n\n".join([
-            f"Paragraph {i} with some content about topic {i}. "
-            f"This is additional filler text to make the paragraph longer. "
-            f"We need enough text to exceed the target chunk size for prose content. "
-            f"Adding more words here to reach the threshold."
-            for i in range(30)
-        ])
+        content = "\n\n".join(
+            [
+                f"Paragraph {i} with some content about topic {i}. "
+                f"This is additional filler text to make the paragraph longer. "
+                f"We need enough text to exceed the target chunk size for prose content. "
+                f"Adding more words here to reach the threshold."
+                for i in range(30)
+            ]
+        )
         chunks = self.chunker.chunk("doc1", content, ContentType.PLAIN)
         assert len(chunks) > 1
         for chunk in chunks:
@@ -27,10 +27,12 @@ class TestSmartChunker:
 
     def test_code_chunking(self):
         """Code is chunked at function boundaries."""
-        code = "\n\n".join([
-            f"def function_{i}():\n    \"\"\"Docstring for func {i}.\"\"\"\n    return {i}\n"
-            for i in range(20)
-        ])
+        code = "\n\n".join(
+            [
+                f'def function_{i}():\n    """Docstring for func {i}."""\n    return {i}\n'
+                for i in range(20)
+            ]
+        )
         chunks = self.chunker.chunk("doc2", code, ContentType.CODE)
         assert len(chunks) >= 1
 
@@ -56,7 +58,9 @@ class TestSmartChunker:
 
     def test_chunks_have_positions(self):
         """Chunks have valid start_char and end_char."""
-        chunks = self.chunker.chunk("doc6", "Hello world paragraph one.\n\nSecond paragraph here.", ContentType.PLAIN)
+        chunks = self.chunker.chunk(
+            "doc6", "Hello world paragraph one.\n\nSecond paragraph here.", ContentType.PLAIN
+        )
         for chunk in chunks:
             assert chunk.start_char >= 0
             assert chunk.end_char > chunk.start_char

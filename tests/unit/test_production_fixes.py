@@ -1,6 +1,4 @@
-"""Tests for production fixes — FTS5 escaping, async routes, graceful shutdown, tree-sitter, migration."""
-
-import pytest
+"""Tests for production fixes: FTS5 escaping, async routes, shutdown and migration."""
 
 from memex.db.sqlite import SQLiteDatabase
 
@@ -78,22 +76,26 @@ class TestAsyncRouteConsistency:
 
     def test_memory_routes_import(self):
         from memex.api.routes import memory
+
         assert hasattr(memory, "search_memory")
         assert hasattr(memory, "timeline")
         assert hasattr(memory, "forget_document")
 
     def test_chat_routes_import(self):
         from memex.api.routes import chat
+
         assert hasattr(chat, "chat")
         assert hasattr(chat, "list_sessions")
 
     def test_graph_routes_import(self):
         from memex.api.routes import graph
+
         assert hasattr(graph, "list_entities")
         assert hasattr(graph, "list_relations")
 
     def test_system_routes_import(self):
         from memex.api.routes import system
+
         assert hasattr(system, "health_check")
         assert hasattr(system, "get_stats")
 
@@ -103,6 +105,7 @@ class TestLifespan:
 
     def test_app_uses_lifespan(self):
         from memex.api.app import create_app
+
         app = create_app()
         assert app.router.lifespan_context is not None
 
@@ -115,7 +118,7 @@ class TestConnectionPool:
         assert hasattr(sqlite_db, "_pool_lock")
 
     def test_connection_is_pooled(self, sqlite_db):
-        with sqlite_db.connection() as conn:
+        with sqlite_db.connection():
             pass
         assert len(sqlite_db._pool) >= 1
 
@@ -124,8 +127,8 @@ class TestCodeParserTreeSitter:
     """FIX #4: Code parser handles tree-sitter gracefully."""
 
     def test_code_parser_always_produces_output(self):
-        from memex.parse.code_parser import CodeParser
         from memex.config.settings import ContentType
+        from memex.parse.code_parser import CodeParser
 
         parser = CodeParser()
         code = b'def hello():\n    print("hi")\n'
@@ -136,8 +139,9 @@ class TestCodeParserTreeSitter:
 
     def test_treesitter_availability_flag(self):
         from memex.parse.code_parser import CodeParser
+
         parser = CodeParser()
-        code = b'def test(): pass\n'
+        code = b"def test(): pass\n"
         result = parser.parse(code, filename="test.py")
         assert "treesitter_used" in result.parse_metadata
         assert isinstance(result.parse_metadata["treesitter_used"], bool)
@@ -148,6 +152,7 @@ class TestMigrationRunner:
 
     def test_migration_discovery(self):
         from memex.db.migrations.runner import discover_migrations
+
         migrations = discover_migrations()
         assert len(migrations) >= 1
         assert migrations[0][0] == 1
@@ -155,6 +160,7 @@ class TestMigrationRunner:
     def test_migrations_table_created(self, sqlite_db):
         with sqlite_db.connection() as conn:
             from memex.db.migrations.runner import ensure_migrations_table
+
             ensure_migrations_table(conn)
             row = conn.execute(
                 "SELECT name FROM sqlite_master WHERE type='table' AND name='_migrations'"
@@ -167,6 +173,7 @@ class TestModelMigrationWorker:
 
     def test_migration_worker_exists(self):
         from memex.index.migration import ModelMigrationWorker
+
         worker = ModelMigrationWorker()
         assert hasattr(worker, "start_migration")
         assert hasattr(worker, "get_progress")
@@ -174,12 +181,14 @@ class TestModelMigrationWorker:
 
     def test_migration_progress_initial_state(self):
         from memex.index.migration import ModelMigrationWorker
+
         worker = ModelMigrationWorker()
         progress = worker.get_progress()
         assert progress["status"] == "IDLE"
 
     def test_double_migration_rejected(self):
         from memex.index.migration import ModelMigrationWorker
+
         worker = ModelMigrationWorker()
         assert callable(worker.start_migration)
 
@@ -188,18 +197,21 @@ class TestSLOMonitor:
     """Missing feature: SLO measurement."""
 
     def test_slo_monitor_exists(self):
-        from memex.observability.slos import SLOMonitor, SLOTimer
+        from memex.observability.slos import SLOMonitor
+
         monitor = SLOMonitor()
         assert hasattr(monitor, "check_all")
         assert hasattr(monitor, "get_dashboard")
 
     def test_slo_timer(self):
-        from memex.observability.slos import SLOTimer
         import time
 
-        with SLOTimer("test_operation_ms") as t:
+        from memex.observability.slos import SLOTimer
+
+        with SLOTimer("test_operation_ms"):
             time.sleep(0.01)
 
         from memex.observability.metrics import get_metrics
+
         metrics = get_metrics()
         assert metrics.get_percentile("test_operation_ms", 50) > 0

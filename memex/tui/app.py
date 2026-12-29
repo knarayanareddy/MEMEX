@@ -6,12 +6,9 @@ Provides an interactive chat with the local MEMEX instance.
 
 from __future__ import annotations
 
-import json
-from typing import Optional
-
 import httpx
 from textual.app import App, ComposeResult
-from textual.containers import Container, Horizontal, VerticalScroll
+from textual.containers import Horizontal, VerticalScroll
 from textual.reactive import reactive
 from textual.widgets import Button, Footer, Header, Input, Label, Static
 
@@ -101,8 +98,9 @@ class MEMEXChatApp(App):
 
     messages: reactive[list] = reactive([])
 
-    def __init__(self, session_id: Optional[str] = None, **kwargs):
+    def __init__(self, session_id: str | None = None, **kwargs):
         import uuid
+
         self._session_id = session_id or str(uuid.uuid4())
         self._base_url = "http://127.0.0.1:7700"
         self._client = httpx.Client(timeout=120.0)

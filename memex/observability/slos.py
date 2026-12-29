@@ -13,8 +13,8 @@ import time
 from typing import Any
 
 from ..config.settings import load_slos
-from ..observability.metrics import get_metrics
 from ..observability.logging import get_logger
+from ..observability.metrics import get_metrics
 
 logger = get_logger("observability.slos")
 
@@ -131,7 +131,7 @@ class SLOTimer:
         self._metrics = get_metrics()
         self._start: float = 0
 
-    def __enter__(self) -> "SLOTimer":
+    def __enter__(self) -> SLOTimer:
         self._start = time.monotonic()
         return self
 

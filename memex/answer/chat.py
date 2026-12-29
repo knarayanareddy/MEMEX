@@ -13,14 +13,12 @@ from __future__ import annotations
 
 import json
 import re
-import uuid
-from datetime import datetime
-from typing import Any, AsyncGenerator, Optional
+from collections.abc import AsyncGenerator
+from typing import Any
 
 import httpx
 
 from ..config.settings import (
-    ConversationTurn,
     Settings,
     get_settings,
     load_chunking,
@@ -28,7 +26,7 @@ from ..config.settings import (
 from ..db.sqlite import SQLiteDatabase
 from ..observability.logging import get_logger
 from ..recall.hybrid_retrieval import HybridRetriever
-from .prompt import build_prompt, build_context
+from .prompt import build_prompt
 
 logger = get_logger("answer.chat")
 
@@ -38,9 +36,9 @@ class ChatEngine:
 
     def __init__(
         self,
-        settings: Optional[Settings] = None,
-        sqlite: Optional[SQLiteDatabase] = None,
-        retriever: Optional[HybridRetriever] = None,
+        settings: Settings | None = None,
+        sqlite: SQLiteDatabase | None = None,
+        retriever: HybridRetriever | None = None,
     ):
         self._settings = settings or get_settings()
         self._sqlite = sqlite
@@ -49,7 +47,7 @@ class ChatEngine:
             base_url=self._settings.ollama_base_url,
             timeout=120.0,
         )
-        self._async_client: Optional[httpx.AsyncClient] = None
+        self._async_client: httpx.AsyncClient | None = None
 
         chunking_config = load_chunking()
         self._max_context_tokens = chunking_config.get("context_window", {}).get(
@@ -79,7 +77,7 @@ class ChatEngine:
         """
         # Ensure session exists
         if self._sqlite:
-            session = self._get_or_create_session(session_id)
+            self._get_or_create_session(session_id)
 
         # Retrieve relevant context
         retrieval_results = []
@@ -207,9 +205,7 @@ class ChatEngine:
         if self._sqlite:
             self._sqlite.add_conversation_turn(session_id, "user", query)
             cited = self._extract_citations(full_answer)
-            cited_chunk_ids = [
-                r.chunk_id for r in budgeted_results if r.citation_index in cited
-            ]
+            cited_chunk_ids = [r.chunk_id for r in budgeted_results if r.citation_index in cited]
             self._sqlite.add_conversation_turn(
                 session_id, "assistant", full_answer, cited_chunk_ids
             )
@@ -253,7 +249,7 @@ class ChatEngine:
     @staticmethod
     def _extract_citations(answer: str) -> set[int]:
         """Extract [Source N] citation indices from LLM response."""
-        return {int(m) for m in re.findall(r'\[Source (\d+)\]', answer)}
+        return {int(m) for m in re.findall(r"\[Source (\d+)\]", answer)}
 
     @staticmethod
     def _format_citations(results: list, cited_indices: set[int]) -> list[dict]:
@@ -261,14 +257,20 @@ class ChatEngine:
         citations = []
         for result in results:
             if result.citation_index in cited_indices:
-                citations.append({
-                    "index": result.citation_index,
-                    "source_type": result.source_type,
-                    "source_path": result.source_path,
-                    "captured_at": result.captured_at.isoformat() if hasattr(result.captured_at, "isoformat") else str(result.captured_at),
-                    "snippet": result.content[:200] + "..." if len(result.content) > 200 else result.content,
-                    "score": round(result.combined_score, 4),
-                })
+                citations.append(
+                    {
+                        "index": result.citation_index,
+                        "source_type": result.source_type,
+                        "source_path": result.source_path,
+                        "captured_at": result.captured_at.isoformat()
+                        if hasattr(result.captured_at, "isoformat")
+                        else str(result.captured_at),
+                        "snippet": result.content[:200] + "..."
+                        if len(result.content) > 200
+                        else result.content,
+                        "score": round(result.combined_score, 4),
+                    }
+                )
         return citations
 
     def _get_or_create_session(self, session_id: str) -> str:

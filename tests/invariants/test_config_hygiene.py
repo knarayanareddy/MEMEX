@@ -9,12 +9,8 @@ INV-029: embed_model metadata is present on every Chroma vector upsert
 INV-030: All addenda TOML files exist and parse without error
 """
 
-import ast
-import os
 import re
 from pathlib import Path
-
-import pytest
 
 # Source files to scan for hard-coded values
 _SOURCE_DIR = Path(__file__).parent.parent.parent / "memex"
@@ -48,10 +44,10 @@ class TestConfigHygiene:
         """INV-025: Retrieval weights not hard-coded outside config."""
         # 0.40, 0.30, 0.20, 0.10 are the canonical weights
         weight_patterns = [
-            r'vector_weight\s*=\s*0\.40',
-            r'keyword_weight\s*=\s*0\.30',
-            r'graph_weight\s*=\s*0\.20',
-            r'temporal_weight\s*=\s*0\.10',
+            r"vector_weight\s*=\s*0\.40",
+            r"keyword_weight\s*=\s*0\.30",
+            r"graph_weight\s*=\s*0\.20",
+            r"temporal_weight\s*=\s*0\.10",
         ]
         for pattern in weight_patterns:
             matches = self._search_sources(pattern)
@@ -62,13 +58,13 @@ class TestConfigHygiene:
     def test_inv026_no_hardcoded_retention_days(self):
         """INV-026: Retention day values not hard-coded."""
         # The canonical raw_content purge is 7 days
-        matches = self._search_sources(r'purge_after_days\s*=\s*7')
+        matches = self._search_sources(r"purge_after_days\s*=\s*7")
         non_config = [m for m in matches if "settings.py" not in m[0]]
         assert len(non_config) == 0, f"Hard-coded retention days: {non_config}"
 
     def test_inv027_no_hardcoded_chunk_budgets(self):
         """INV-027: Chunk token budgets not hard-coded."""
-        matches = self._search_sources(r'prose_tokens\s*=\s*400')
+        matches = self._search_sources(r"prose_tokens\s*=\s*400")
         non_config = [m for m in matches if "settings.py" not in m[0]]
         assert len(non_config) == 0, f"Hard-coded chunk budget: {non_config}"
 
@@ -76,6 +72,7 @@ class TestConfigHygiene:
         """INV-028: Embedding model name is config-driven."""
         # Verify settings.py exposes model name from config
         from memex.config.settings import Settings
+
         settings = Settings()
         assert settings.embed_model is not None
         assert isinstance(settings.embed_model, str)
@@ -84,8 +81,9 @@ class TestConfigHygiene:
     def test_inv029_chroma_metadata_includes_model(self):
         """INV-029: embed_model is in Chroma upsert metadata."""
         # Verify the embedder stores model info in metadata
-        from memex.index.embedder import Embedder
         import inspect
+
+        from memex.index.embedder import Embedder
 
         source = inspect.getsource(Embedder.embed_and_store)
         assert "embed_model" in source, "embed_model not in Chroma metadata"

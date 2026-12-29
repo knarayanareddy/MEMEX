@@ -5,7 +5,6 @@ Base parser interface for MEMEX.
 from __future__ import annotations
 
 import abc
-from typing import Optional
 
 from ..config.settings import ContentType, ParsedDocument
 from ..observability.logging import get_logger
@@ -42,6 +41,7 @@ class BaseParser(abc.ABC):
 
 class ParserError(Exception):
     """Raised when a parser fails."""
+
     def __init__(self, message: str, parser_name: str = ""):
         super().__init__(message)
         self.parser_name = parser_name

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 from functools import partial
-from typing import Any, Optional
 
 from fastapi import APIRouter, Query, Request
 
@@ -37,9 +36,9 @@ async def search_memory(
     request: Request,
     q: str = Query(..., min_length=1, description="Search query"),
     limit: int = Query(20, ge=1, le=50),
-    after: Optional[str] = None,
-    before: Optional[str] = None,
-    source_type: Optional[str] = None,
+    after: str | None = None,
+    before: str | None = None,
+    source_type: str | None = None,
 ) -> APIResponse:
     """Hybrid search across indexed memory."""
     retriever = _get_retriever(request)
@@ -52,9 +51,9 @@ async def search_memory(
 @router.get("/timeline")
 async def timeline(
     request: Request,
-    source_type: Optional[str] = None,
-    after: Optional[str] = None,
-    before: Optional[str] = None,
+    source_type: str | None = None,
+    after: str | None = None,
+    before: str | None = None,
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
 ) -> APIResponse:
@@ -62,7 +61,11 @@ async def timeline(
     db = _get_db(request)
     docs = await _run_sync(
         db.list_documents,
-        source_type=source_type, after=after, before=before, limit=limit, offset=offset,
+        source_type=source_type,
+        after=after,
+        before=before,
+        limit=limit,
+        offset=offset,
     )
     for doc in docs:
         doc.pop("raw_content", None)
@@ -93,7 +96,8 @@ async def forget_document(request: Request, document_id: str) -> APIResponse:
     if result.get("success"):
         return APIResponse(success=True, data=result)
     return APIResponse(
-        success=False, data=result,
+        success=False,
+        data=result,
         error={"code": "FORGET_FAILED", "message": result.get("error", "Unknown error")},
     )
 

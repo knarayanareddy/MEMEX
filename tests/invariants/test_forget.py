@@ -9,8 +9,6 @@ INV-011: Forget audit log entry is written with correct verification flags
 INV-012: Bulk forget by source_type removes all documents of that type
 """
 
-import pytest
-
 
 class TestForgetCompleteness:
     """INV-007 to INV-012: Forget protocol completeness."""
@@ -27,7 +25,7 @@ class TestForgetCompleteness:
         assert doc_id is not None
 
         # Insert a chunk
-        chunk_id = sqlite_db.insert_chunk(
+        sqlite_db.insert_chunk(
             document_id=doc_id,
             content="test content",
             token_count=2,
@@ -71,9 +69,7 @@ class TestForgetCompleteness:
         chunk_id = sqlite_db.insert_chunk(doc_id, "test content", 2, 0, 1, 0, 12)
 
         entity_id = sqlite_db.upsert_entity("TestEntity", "PERSON")
-        sqlite_db.insert_entity_mention(
-            entity_id, doc_id, chunk_id, "TestEntity", 0, 0.9
-        )
+        sqlite_db.insert_entity_mention(entity_id, doc_id, chunk_id, "TestEntity", 0, 0.9)
 
         # Delete mentions
         count = sqlite_db.delete_entity_mentions_for_document(doc_id)
@@ -87,9 +83,7 @@ class TestForgetCompleteness:
             raw_content=b"forget me please",
             checksum="forget_test_1",
         )
-        sqlite_db.update_document_parsed(
-            doc_id, "forget me please", "plain", 3
-        )
+        sqlite_db.update_document_parsed(doc_id, "forget me please", "plain", 3)
 
         # Delete document
         sqlite_db.delete_chunks_for_document(doc_id)

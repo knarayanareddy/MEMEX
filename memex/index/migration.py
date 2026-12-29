@@ -14,13 +14,11 @@ This runs as a background thread managed by the daemon.
 from __future__ import annotations
 
 import threading
-import time
-import uuid
-from typing import Any, Optional
+from typing import Any
 
 from ..config.settings import Settings, get_settings
-from ..db.sqlite import SQLiteDatabase
 from ..db.chroma import ChromaStore
+from ..db.sqlite import SQLiteDatabase
 from ..index.embedder import Embedder
 from ..observability.logging import get_logger
 
@@ -36,16 +34,16 @@ class ModelMigrationWorker:
 
     def __init__(
         self,
-        settings: Optional[Settings] = None,
-        sqlite: Optional[SQLiteDatabase] = None,
-        chroma: Optional[ChromaStore] = None,
+        settings: Settings | None = None,
+        sqlite: SQLiteDatabase | None = None,
+        chroma: ChromaStore | None = None,
     ):
         self._settings = settings or get_settings()
         self._sqlite = sqlite
         self._chroma = chroma
         self._running = False
         self._cancelled = False
-        self._thread: Optional[threading.Thread] = None
+        self._thread: threading.Thread | None = None
 
         # Progress tracking
         self._old_model: str = ""
@@ -129,7 +127,10 @@ class ModelMigrationWorker:
                 # Get the new model's ID
                 models = self._sqlite.list_embed_models()
                 for m in models:
-                    if m["model_name"] == self._new_model and m["model_version"] == self._new_version:
+                    if (
+                        m["model_name"] == self._new_model
+                        and m["model_version"] == self._new_version
+                    ):
                         self._sqlite.set_active_model(m["id"])
                         break
 
@@ -226,14 +227,17 @@ class ModelMigrationWorker:
                     "migration_progress",
                     migrated=self._migrated_chunks,
                     total=self._total_chunks,
-                    pct=round(self._migrated_chunks / self._total_chunks * 100, 1) if self._total_chunks > 0 else 0,
+                    pct=round(self._migrated_chunks / self._total_chunks * 100, 1)
+                    if self._total_chunks > 0
+                    else 0,
                 )
 
     def get_progress(self) -> dict[str, Any]:
         """Get current migration progress."""
         progress_pct = (
             round(self._migrated_chunks / self._total_chunks * 100, 1)
-            if self._total_chunks > 0 else 0
+            if self._total_chunks > 0
+            else 0
         )
 
         return {

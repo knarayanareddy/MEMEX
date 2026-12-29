@@ -13,28 +13,26 @@ The daemon:
 from __future__ import annotations
 
 import signal
-import sys
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor, Future
-from typing import Optional
+from concurrent.futures import ThreadPoolExecutor
 
-from .config.settings import Settings, get_settings, DocumentStatus
-from .db.sqlite import SQLiteDatabase
+from .config.settings import DocumentStatus, Settings, get_settings
 from .db.chroma import ChromaStore
 from .db.kuzu import KuzuGraph
-from .ingest.queue import IngestionQueue
-from .ingest.filesystem import FilesystemIngestor
-from .ingest.browser import BrowserIngestor
-from .ingest.terminal import TerminalIngestor
-from .ingest.clipboard import ClipboardIngestor
-from .parse.dispatcher import ParserDispatcher
+from .db.sqlite import SQLiteDatabase
 from .index.chunker import SmartChunker
 from .index.embedder import Embedder
 from .index.graph_extractor import GraphExtractor
-from .protect.redactor import Redactor
+from .ingest.browser import BrowserIngestor
+from .ingest.clipboard import ClipboardIngestor
+from .ingest.filesystem import FilesystemIngestor
+from .ingest.queue import IngestionQueue
+from .ingest.terminal import TerminalIngestor
+from .observability.logging import Timer, get_logger, setup_logging
+from .parse.dispatcher import ParserDispatcher
 from .protect.purge import PurgeScheduler
-from .observability.logging import get_logger, setup_logging, Timer
+from .protect.redactor import Redactor
 
 logger = get_logger("daemon")
 
@@ -50,7 +48,7 @@ class MEMEXDaemon:
                        → exit
     """
 
-    def __init__(self, settings: Optional[Settings] = None):
+    def __init__(self, settings: Settings | None = None):
         self._settings = settings or get_settings()
         self._settings.ensure_directories()
         self._running = False
@@ -75,18 +73,21 @@ class MEMEXDaemon:
         self._chunker = SmartChunker()
         self._embedder = Embedder(settings=self._settings, chroma=self._chroma)
         self._graph_extractor = GraphExtractor(
-            settings=self._settings, kuzu=self._kuzu, sqlite=self._sqlite,
+            settings=self._settings,
+            kuzu=self._kuzu,
+            sqlite=self._sqlite,
         )
         self._redactor = Redactor()
         self._purge_scheduler = PurgeScheduler(
-            settings=self._settings, sqlite=self._sqlite,
+            settings=self._settings,
+            sqlite=self._sqlite,
         )
 
         # Ingestors
         self._ingestors: list = []
 
         # FIX: Real worker pool with ThreadPoolExecutor
-        self._executor: Optional[ThreadPoolExecutor] = None
+        self._executor: ThreadPoolExecutor | None = None
         self._in_flight: int = 0
         self._in_flight_lock = threading.Lock()
         self._drain_event = threading.Event()
@@ -154,7 +155,7 @@ class MEMEXDaemon:
         logger.info("workers_started", count=self._settings.worker_count)
 
         # Submit worker loops
-        for i in range(self._settings.worker_count):
+        for _ in range(self._settings.worker_count):
             self._executor.submit(self._worker_loop)
 
     def _worker_loop(self) -> None:
@@ -200,12 +201,14 @@ class MEMEXDaemon:
             existing = self._sqlite.get_document_by_checksum(checksum, conn=conn)
             if existing:
                 if existing.get("status") in (
-                    DocumentStatus.INDEXED.value, DocumentStatus.EMBEDDED.value
+                    DocumentStatus.INDEXED.value,
+                    DocumentStatus.EMBEDDED.value,
                 ):
                     logger.debug("document_deduped", checksum=checksum[:16])
                     return
                 if existing.get("status") in (
-                    DocumentStatus.FAILED.value, DocumentStatus.PARSE_FAILED.value
+                    DocumentStatus.FAILED.value,
+                    DocumentStatus.PARSE_FAILED.value,
                 ):
                     retry_count = existing.get("retry_count", 0)
                     if retry_count >= 5:
@@ -321,6 +324,7 @@ class MEMEXDaemon:
     def start_api(self) -> None:
         """Start the FastAPI server."""
         import uvicorn
+
         from .api.app import create_app
 
         app = create_app(
@@ -342,7 +346,9 @@ class MEMEXDaemon:
 
         api_thread = threading.Thread(target=self._server.run, daemon=True, name="api-server")
         api_thread.start()
-        logger.info("api_server_started", host=self._settings.api_host, port=self._settings.api_port)
+        logger.info(
+            "api_server_started", host=self._settings.api_host, port=self._settings.api_port
+        )
 
     def run(self) -> None:
         """Run the full daemon (blocking) with graceful shutdown."""
@@ -383,11 +389,11 @@ class MEMEXDaemon:
         logger.info("drain_started")
 
         # Phase 1: Stop ingestors (no new items enter the queue)
+        import contextlib
+
         for ingestor in self._ingestors:
-            try:
+            with contextlib.suppress(Exception):
                 ingestor.stop()
-            except Exception:
-                pass
         logger.info("ingestors_stopped")
 
         # Phase 2: Wait for queue to drain or timeout

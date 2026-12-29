@@ -4,15 +4,14 @@ Pydantic models for MEMEX API request/response.
 
 from __future__ import annotations
 
-from datetime import datetime
-from typing import Any, Optional
+from typing import Any
 
 from pydantic import BaseModel, Field
-
 
 # ---------------------------------------------------------------------------
 # Response envelope
 # ---------------------------------------------------------------------------
+
 
 class ResponseMeta(BaseModel):
     request_id: str = ""
@@ -24,7 +23,7 @@ class APIResponse(BaseModel):
     success: bool = True
     data: Any = None
     meta: ResponseMeta = Field(default_factory=ResponseMeta)
-    error: Optional[dict[str, Any]] = None
+    error: dict[str, Any] | None = None
 
 
 class APIError(BaseModel):
@@ -36,6 +35,7 @@ class APIError(BaseModel):
 # ---------------------------------------------------------------------------
 # Chat
 # ---------------------------------------------------------------------------
+
 
 class ChatRequest(BaseModel):
     session_id: str = Field(default_factory=lambda: str(__import__("uuid").uuid4()))
@@ -62,6 +62,7 @@ class ChatResponse(BaseModel):
 # Memory
 # ---------------------------------------------------------------------------
 
+
 class SearchResult(BaseModel):
     chunk_id: str
     document_id: str
@@ -76,8 +77,8 @@ class DocumentDetail(BaseModel):
     id: str
     source_type: str
     source_path: str
-    content_type: Optional[str] = None
-    word_count: Optional[int] = None
+    content_type: str | None = None
+    word_count: int | None = None
     status: str
     captured_at: str
     chunks: list[dict[str, Any]] = Field(default_factory=list)
@@ -86,6 +87,7 @@ class DocumentDetail(BaseModel):
 # ---------------------------------------------------------------------------
 # System
 # ---------------------------------------------------------------------------
+
 
 class HealthResponse(BaseModel):
     status: str

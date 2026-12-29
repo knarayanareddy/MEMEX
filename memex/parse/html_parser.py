@@ -21,8 +21,8 @@ class HTMLParser(BaseParser):
     def parse(self, raw_bytes: bytes, filename: str = "") -> ParsedDocument:
         """Extract readable text from HTML."""
         try:
+            from lxml.html import fromstring
             from readability import Document
-            from lxml.html import fromstring, tostring
 
             html = raw_bytes.decode("utf-8", errors="replace")
 
@@ -37,6 +37,7 @@ class HTMLParser(BaseParser):
             if not clean_text:
                 # Fallback: raw tag stripping
                 import re
+
                 clean_text = re.sub(r"<[^>]+>", " ", html)
                 clean_text = " ".join(clean_text.split())
 
@@ -51,7 +52,7 @@ class HTMLParser(BaseParser):
                 parse_metadata={"title": title},
             )
 
-        except ImportError:
-            raise ParserError("readability-lxml not installed", parser_name="HTMLParser")
+        except ImportError as e:
+            raise ParserError("readability-lxml not installed", parser_name="HTMLParser") from e
         except Exception as e:
             raise ParserError(f"HTML parse error: {e}", parser_name="HTMLParser") from e

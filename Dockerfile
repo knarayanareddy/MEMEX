@@ -61,7 +61,7 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
     CMD curl -f http://127.0.0.1:7700/api/health || exit 1
 
 # Start Ollama in background, then memex daemon
-COPY <<'EOF' /home/memex/entrypoint.sh
+COPY --chmod=755 <<'EOF' /home/memex/entrypoint.sh
 #!/bin/bash
 set -e
 
@@ -86,11 +86,6 @@ ollama pull llama3:8b || true
 # Start MEMEX daemon
 exec memex start
 EOF
-
-RUN sudo chown memex:memex /home/memex/entrypoint.sh 2>/dev/null || true
-USER root
-RUN chmod +x /home/memex/entrypoint.sh
-USER memex
 
 EXPOSE 7700
 

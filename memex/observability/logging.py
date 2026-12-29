@@ -24,7 +24,7 @@ import sys
 import time
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 
 class JSONFormatter(logging.Formatter):
@@ -46,10 +46,27 @@ class JSONFormatter(logging.Formatter):
 
         # Extract all extra fields
         skip = {
-            "name", "msg", "args", "created", "relativeCreated", "exc_info",
-            "exc_text", "stack_info", "lineno", "funcName", "pathname",
-            "filename", "module", "thread", "threadName", "process", "processName",
-            "levelname", "levelno", "msecs", "taskName",
+            "name",
+            "msg",
+            "args",
+            "created",
+            "relativeCreated",
+            "exc_info",
+            "exc_text",
+            "stack_info",
+            "lineno",
+            "funcName",
+            "pathname",
+            "filename",
+            "module",
+            "thread",
+            "threadName",
+            "process",
+            "processName",
+            "levelname",
+            "levelno",
+            "msecs",
+            "taskName",
         }
         for key, value in record.__dict__.items():
             if key not in skip and not key.startswith("_"):
@@ -108,7 +125,7 @@ def get_logger(name: str) -> StructuredLogger:
 
 
 def setup_logging(
-    log_dir: Optional[Path] = None,
+    log_dir: Path | None = None,
     log_level: str = "INFO",
 ) -> None:
     """Configure the root logger with JSON formatting and rotation."""
@@ -149,7 +166,7 @@ class Timer:
         self._kwargs = kwargs
         self._start: float = 0
 
-    def __enter__(self) -> "Timer":
+    def __enter__(self) -> Timer:
         self._start = time.monotonic()
         return self
 

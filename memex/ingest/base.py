@@ -10,7 +10,7 @@ import abc
 import threading
 from typing import TYPE_CHECKING
 
-from ..config.settings import Priority, RawDocument
+from ..config.settings import RawDocument
 from ..observability.logging import get_logger
 
 if TYPE_CHECKING:
@@ -24,7 +24,7 @@ class BaseIngestor(abc.ABC):
 
     source_type: str = "base"
 
-    def __init__(self, queue: "IngestionQueue"):
+    def __init__(self, queue: IngestionQueue):
         self._queue = queue
         self._running = False
         self._thread: threading.Thread | None = None

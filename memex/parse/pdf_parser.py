@@ -40,8 +40,8 @@ class PDFParser(BaseParser):
                 parse_metadata={"page_count": self._estimate_pages(text)},
             )
 
-        except ImportError:
-            raise ParserError("pdfminer.six not installed", parser_name="PDFParser")
+        except ImportError as e:
+            raise ParserError("pdfminer.six not installed", parser_name="PDFParser") from e
         except ParserError:
             raise
         except Exception as e:

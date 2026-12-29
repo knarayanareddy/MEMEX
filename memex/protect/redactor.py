@@ -36,13 +36,15 @@ class Redactor:
         for pattern_def in self._patterns:
             try:
                 compiled = re.compile(pattern_def["pattern"])
-                self._compiled_patterns.append({
-                    "compiled": compiled,
-                    "name": pattern_def["name"],
-                    "replacement": pattern_def["replacement"],
-                    "test_fixture": pattern_def.get("test_fixture", ""),
-                    "innocuous": pattern_def.get("innocuous", ""),
-                })
+                self._compiled_patterns.append(
+                    {
+                        "compiled": compiled,
+                        "name": pattern_def["name"],
+                        "replacement": pattern_def["replacement"],
+                        "test_fixture": pattern_def.get("test_fixture", ""),
+                        "innocuous": pattern_def.get("innocuous", ""),
+                    }
+                )
             except re.error as e:
                 logger.error("regex_compile_error", pattern=pattern_def["name"], error=str(e))
 
@@ -83,7 +85,7 @@ class Redactor:
         context_chars = self._entropy_config.get("context_window_chars", 30)
 
         # Find potential secret strings (alphanumeric + special chars)
-        candidates = re.findall(r'[A-Za-z0-9+/=_\-]{20,}', text)
+        candidates = re.findall(r"[A-Za-z0-9+/=_\-]{20,}", text)
 
         for candidate in candidates:
             if len(candidate) < min_length:
@@ -99,7 +101,14 @@ class Redactor:
                     end = min(len(text), idx + len(candidate) + context_chars)
                     context = text[start:end].lower()
 
-                    secret_indicators = ["key=", "secret=", "token=", "password=", "api_key", "auth"]
+                    secret_indicators = [
+                        "key=",
+                        "secret=",
+                        "token=",
+                        "password=",
+                        "api_key",
+                        "auth",
+                    ]
                     if any(indicator in context for indicator in secret_indicators):
                         text = text.replace(candidate, "[REDACTED:high_entropy_secret]")
                         logger.info("redaction_applied", pattern_name="high_entropy_secret")

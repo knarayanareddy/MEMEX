@@ -8,17 +8,15 @@ detection (extension, MIME type, magic bytes).
 from __future__ import annotations
 
 import mimetypes
-from datetime import datetime
-from typing import Optional
 
 from ..config.settings import ContentType, ParsedDocument
 from ..observability.logging import get_logger
 from .base import BaseParser, ParserError
-from .pdf_parser import PDFParser
-from .html_parser import HTMLParser
 from .code_parser import CodeParser
 from .email_parser import EmailParser
+from .html_parser import HTMLParser
 from .markdown_parser import MarkdownParser
+from .pdf_parser import PDFParser
 from .plain_parser import PlainParser
 
 logger = get_logger("parse.dispatcher")
@@ -87,6 +85,7 @@ class ParserDispatcher:
     def detect_content_type(self, filename: str, raw_bytes: bytes) -> ContentType:
         """Detect content type from filename and content."""
         import os
+
         _, ext = os.path.splitext(filename.lower())
 
         # Extension-based detection
@@ -117,7 +116,7 @@ class ParserDispatcher:
         document_id: str,
         raw_bytes: bytes,
         filename: str = "",
-        content_type_override: Optional[ContentType] = None,
+        content_type_override: ContentType | None = None,
     ) -> ParsedDocument:
         """Parse raw bytes into a ParsedDocument.
 

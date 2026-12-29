@@ -11,9 +11,10 @@ INV-024: Context window settings are reasonable
 """
 
 import math
+
 import pytest
 
-from memex.config.settings import load_retrieval_weights, load_chunking
+from memex.config.settings import load_chunking, load_retrieval_weights
 
 
 class TestRetrievalMath:
@@ -25,10 +26,7 @@ class TestRetrievalMath:
         hw = weights["hybrid_retrieval"]
 
         total = (
-            hw["vector_weight"]
-            + hw["keyword_weight"]
-            + hw["graph_weight"]
-            + hw["temporal_weight"]
+            hw["vector_weight"] + hw["keyword_weight"] + hw["graph_weight"] + hw["temporal_weight"]
         )
         assert total == pytest.approx(1.0, abs=1e-10), f"Weights sum to {total}, not 1.0"
 
@@ -66,9 +64,7 @@ class TestRetrievalMath:
         retriever._weights = load_retrieval_weights()["hybrid_retrieval"]
         retriever._decay = load_retrieval_weights()["temporal_decay"]
 
-        fused = retriever._fuse_scores(
-            vector_scores, keyword_scores, graph_scores, temporal_scores
-        )
+        fused = retriever._fuse_scores(vector_scores, keyword_scores, graph_scores, temporal_scores)
 
         # Verify descending order
         scores = [f[1] for f in fused]

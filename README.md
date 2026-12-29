@@ -2,7 +2,7 @@
   <img src="https://img.shields.io/badge/version-2.0.0-blue" alt="Version" />
   <img src="https://img.shields.io/badge/python-3.11%2B-brightgreen" alt="Python" />
   <img src="https://img.shields.io/badge/license-MIT-green" alt="License" />
-  <img src="https://img.shields.io/badge/tests-150%20passing-success" alt="Tests" />
+  <img src="https://img.shields.io/badge/tests-164%20passing-success" alt="Tests" />
   <img src="https://img.shields.io/badge/local--first-100%25-orange" alt="Local First" />
 </p>
 
@@ -61,7 +61,7 @@
 | **Loopback-Only API** | All endpoints bound to `127.0.0.1:7700` — network inaccessible by design |
 | **Multi-UI** | Terminal TUI, Web SPA, and REST API — pick your interface |
 | **Config SSOT** | All weights, budgets, and thresholds defined in versioned TOML addenda files |
-| **150 Tests** | 30 invariant tests + unit + integration — every assertion has real logic |
+| **164 Tests** | 30 invariant tests + unit + integration — every assertion has real logic |
 
 ---
 
@@ -282,7 +282,8 @@ Operational constants are defined in versioned addenda files inside the package.
 | `MEMEX_DATA_DIR` | Data directory path | `~/.memex` |
 | `MEMEX_LOG_LEVEL` | Log level | `INFO` |
 | `MEMEX_API_PORT` | API port | `7700` |
-| `MEMEX_OLLAMA_URL` | Ollama base URL | `http://127.0.0.1:11434` |
+| `MEMEX_API_HOST` | API bind address (loopback only) | `127.0.0.1` |
+| `MEMEX_OLLAMA_URL` | Ollama base URL (loopback only) | `http://127.0.0.1:11434` |
 
 ---
 
@@ -345,7 +346,7 @@ All endpoints are on `http://127.0.0.1:7700`. Requests from non-loopback address
 |--------|------|-------------|
 | `GET` | `/api/health` | System health (stores, models, uptime) |
 | `GET` | `/api/stats` | Ingestion metrics (document counts, chunk counts) |
-| `POST` | `/api/reindex` | Trigger full re-index |
+| `POST` | `/api/reindex` | Queue a document or source type for re-parse, re-embed and re-graph |
 | `GET` | `/api/models` | List active embedding models |
 | `GET` | `/api/logs/stream` | SSE log stream (rotation-aware) |
 
@@ -461,10 +462,16 @@ curl http://localhost:7700/api/logs/stream
 
 ### Network Security
 
-- **API bound to `127.0.0.1:7700`** — `LoopbackOnlyMiddleware` rejects all non-loopback requests
-- **No outbound connections** — MEMEX never phones home
+- **API bound to `127.0.0.1:7700`** — `LoopbackOnlyMiddleware` rejects all non-loopback clients and non-loopback `Host` headers (DNS-rebinding protection)
+- **Loopback-only config** — a non-loopback `api_host` or `ollama_base_url` is rejected at startup
+- **No outbound connections** — MEMEX never phones home; optional browser page fetch blocks private, loopback and excluded targets, follows redirects manually and caps responses at 2 MB
+- **Owner-only data** — data directories are created with mode `0700`; the config file is created with mode `0600`
 - **No telemetry** — zero analytics, zero tracking
 - **Docker binds to `127.0.0.1`** — `ports: ["127.0.0.1:7700:7700"]`
+
+### Dependency Audits
+
+`uv.lock` is kept current with `uv lock --upgrade`. At the 2026-12-29 review, `pip-audit` reported 13 advisories from 2 transitive packages (`chromadb` and its dependency `orjson`) with no fixed release available. Older advisories in `filelock`, `fsspec`, `lxml-html-clean`, `oauthlib`, `opentelemetry-api`, `pydantic-settings`, `urllib3` and `setuptools` were cleared by the lockfile refresh.
 
 ### Secret Redaction (7 patterns + entropy)
 

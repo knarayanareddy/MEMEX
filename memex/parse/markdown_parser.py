@@ -25,6 +25,7 @@ class MarkdownParser(BaseParser):
 
             try:
                 from markdown_it import MarkdownIt
+
                 md = MarkdownIt()
                 tokens = md.parse(text)
 

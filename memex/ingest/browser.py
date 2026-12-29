@@ -9,16 +9,14 @@ Respects excluded domains from Addendum D.
 from __future__ import annotations
 
 import hashlib
-import os
 import platform
 import sqlite3
 import time
 from datetime import datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING
 
-from ..config.settings import Priority, RawDocument, Settings, get_settings
-from ..config.settings import load_redaction_patterns
+from ..config.settings import Priority, RawDocument, Settings, get_settings, load_redaction_patterns
 from ..observability.logging import get_logger
 
 if TYPE_CHECKING:
@@ -27,7 +25,7 @@ if TYPE_CHECKING:
 logger = get_logger("ingest.browser")
 
 
-def _chrome_history_path() -> Optional[Path]:
+def _chrome_history_path() -> Path | None:
     """Find the Chrome history SQLite database."""
     system = platform.system()
     if system == "Darwin":
@@ -41,7 +39,7 @@ def _chrome_history_path() -> Optional[Path]:
     return history_path if history_path.exists() else None
 
 
-def _firefox_history_path() -> Optional[Path]:
+def _firefox_history_path() -> Path | None:
     """Find the Firefox places.sqlite database."""
     system = platform.system()
     if system == "Darwin":
@@ -70,6 +68,7 @@ def _load_excluded_domains() -> set[str]:
 def _is_excluded_domain(url: str, excluded_domains: set[str]) -> bool:
     """Check if a URL matches any excluded domain pattern."""
     from urllib.parse import urlparse
+
     try:
         parsed = urlparse(url)
         hostname = parsed.hostname or ""
@@ -89,16 +88,39 @@ def _is_excluded_domain(url: str, excluded_domains: set[str]) -> bool:
         return False
 
 
+def _is_public_http_url(url: str) -> bool:
+    """Return True only for http(s) URLs whose host resolves to public IPs."""
+    import ipaddress
+    import socket
+    from urllib.parse import urlsplit
+
+    try:
+        parsed = urlsplit(url)
+        if parsed.scheme not in ("http", "https") or not parsed.hostname:
+            return False
+        hostname = parsed.hostname
+        infos = socket.getaddrinfo(hostname, parsed.port or 80, proto=socket.IPPROTO_TCP)
+        if not infos:
+            return False
+        for info in infos:
+            address = ipaddress.ip_address(info[4][0])
+            if not address.is_global or address.is_multicast:
+                return False
+        return True
+    except (ValueError, OSError, socket.gaierror):
+        return False
+
+
 class BrowserIngestor:
     """Browser history ingestor — reads Chrome/Firefox SQLite history."""
 
     source_type = "browser"
 
-    def __init__(self, queue: "IngestionQueue", settings: Optional[Settings] = None):
+    def __init__(self, queue: IngestionQueue, settings: Settings | None = None):
         self._settings = settings or get_settings()
         self._queue = queue
         self._running = False
-        self._thread: Optional[object] = None
+        self._thread: object | None = None
         self._last_visit_id: int = 0
         self._excluded_domains = _load_excluded_domains()
 
@@ -106,7 +128,10 @@ class BrowserIngestor:
         """Poll browser history for new visits."""
         documents = []
 
-        for browser, path_finder in [("chrome", _chrome_history_path), ("firefox", _firefox_history_path)]:
+        for browser, path_finder in [
+            ("chrome", _chrome_history_path),
+            ("firefox", _firefox_history_path),
+        ]:
             path = path_finder()
             if not path:
                 continue
@@ -125,6 +150,7 @@ class BrowserIngestor:
         # Make a temporary copy to avoid locking issues
         import shutil
         import tempfile
+
         with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as tmp:
             tmp_path = Path(tmp.name)
 
@@ -188,30 +214,68 @@ class BrowserIngestor:
 
         return documents
 
-    def fetch_page_content(self, url: str) -> Optional[str]:
-        """Optionally fetch live page content (default: disabled)."""
-        if not self._settings.browser_fetch_page_content:
-            return None
+    def fetch_page_content(self, url: str) -> str | None:
+        """Optionally fetch live page content (default: disabled).
 
-        if _is_excluded_domain(url, self._excluded_domains):
+        Blocks non-HTTP(S) schemes, private/loopback targets (SSRF), excluded
+        domains, and responses larger than 2 MB. Redirects are followed
+        manually so every hop is re-validated.
+        """
+        if not self._settings.browser_fetch_page_content:
             return None
 
         try:
             import httpx
-            with httpx.Client(timeout=10.0, follow_redirects=True, max_redirects=2) as client:
-                response = client.get(
-                    url,
-                    headers={"User-Agent": "MEMEX/2.0 (local-only)"},
-                )
+        except Exception as e:
+            logger.debug("page_fetch_import_error", error=str(e))
+            return None
 
-                if response.status_code >= 400:
-                    return None
+        max_bytes = 2 * 1024 * 1024
+        current_url = url
+        try:
+            with httpx.Client(timeout=10.0, follow_redirects=False) as client:
+                for _ in range(3):
+                    if _is_excluded_domain(current_url, self._excluded_domains):
+                        return None
+                    if not _is_public_http_url(current_url):
+                        logger.warning("page_fetch_blocked", url=current_url[:120])
+                        return None
 
-                # Detect login redirects
-                if '<form' in response.text.lower() and 'password' in response.text.lower():
-                    return None
+                    with client.stream(
+                        "GET",
+                        current_url,
+                        headers={"User-Agent": "MEMEX/2.0 (local-only)"},
+                    ) as response:
+                        if response.status_code in (301, 302, 303, 307, 308):
+                            location = response.headers.get("location")
+                            if not location:
+                                return None
+                            from urllib.parse import urljoin
 
-                return response.text
+                            current_url = urljoin(current_url, location)
+                            continue
+
+                        if response.status_code >= 400:
+                            return None
+
+                        chunks = []
+                        total = 0
+                        for chunk in response.iter_bytes():
+                            total += len(chunk)
+                            if total > max_bytes:
+                                logger.debug("page_fetch_too_large", url=current_url[:120])
+                                return None
+                            chunks.append(chunk)
+                        text = b"".join(chunks).decode(
+                            response.encoding or "utf-8", errors="replace"
+                        )
+
+                    # Detect login pages
+                    lower = text.lower()
+                    if "<form" in lower and "password" in lower:
+                        return None
+                    return text
+                return None
         except Exception as e:
             logger.debug("page_fetch_error", url=url[:80], error=str(e))
             return None
@@ -219,10 +283,9 @@ class BrowserIngestor:
     def start(self) -> None:
         """Start the browser poller."""
         import threading
+
         self._running = True
-        self._thread = threading.Thread(
-            target=self._run_loop, daemon=True, name="ingest-browser"
-        )
+        self._thread = threading.Thread(target=self._run_loop, daemon=True, name="ingest-browser")
         self._thread.start()
         logger.info("browser_ingestor_started")
 

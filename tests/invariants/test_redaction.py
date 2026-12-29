@@ -5,8 +5,6 @@ INV-005: Every pattern in Addendum D correctly redacts a known fixture
 INV-006: No Addendum D pattern false-positives on common innocuous strings
 """
 
-import pytest
-
 
 class TestRedactionPatterns:
     """INV-005 & INV-006: Secret redaction correctness."""
