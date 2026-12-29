@@ -7,8 +7,9 @@ INV-003: Ollama URL is localhost-only, no external endpoints configured
 INV-004: API host is loopback (127.0.0.1), never 0.0.0.0
 """
 
+from unittest.mock import MagicMock
+
 import pytest
-from unittest.mock import MagicMock, patch
 
 from memex.api.middleware import LoopbackOnlyMiddleware
 
@@ -81,6 +82,7 @@ class TestNetworkIsolation:
     def test_inv003_ollama_base_url_is_localhost(self):
         """INV-003: Default Ollama URL is localhost only."""
         from memex.config.settings import Settings
+
         settings = Settings()
         assert "127.0.0.1" in settings.ollama_base_url
         assert "localhost" in settings.ollama_base_url or "127.0.0.1" in settings.ollama_base_url
@@ -88,6 +90,7 @@ class TestNetworkIsolation:
     def test_inv004_api_host_is_loopback(self):
         """INV-004: API host is loopback."""
         from memex.config.settings import Settings
+
         settings = Settings()
         assert settings.api_host == "127.0.0.1"
         assert settings.api_host != "0.0.0.0"
@@ -95,6 +98,7 @@ class TestNetworkIsolation:
     def test_inv003_no_external_urls_in_config(self):
         """INV-003: No external URLs in default settings."""
         from memex.config.settings import Settings
+
         settings = Settings()
         assert "amazonaws.com" not in settings.ollama_base_url
         assert "openai.com" not in settings.ollama_base_url

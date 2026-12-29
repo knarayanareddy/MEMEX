@@ -11,24 +11,24 @@ Creates and configures the FastAPI app with:
 
 from __future__ import annotations
 
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any, AsyncGenerator
 
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
+from ..answer.chat import ChatEngine
 from ..config.settings import Settings, get_settings
 from ..db.chroma import ChromaStore
 from ..db.kuzu import KuzuGraph
 from ..db.sqlite import SQLiteDatabase
+from ..index.migration import ModelMigrationWorker
+from ..ingest.queue import IngestionQueue
+from ..observability.logging import get_logger
+from ..observability.slos import SLOMonitor
 from ..protect.forget import ForgetManager
 from ..recall.hybrid_retrieval import HybridRetriever
-from ..answer.chat import ChatEngine
-from ..ingest.queue import IngestionQueue
-from ..index.migration import ModelMigrationWorker
-from ..observability.slos import SLOMonitor
-from ..observability.logging import get_logger
 from .middleware import LoopbackOnlyMiddleware, RequestTimingMiddleware
 from .routes import chat, graph, memory, system
 
@@ -76,19 +76,29 @@ def create_app(
     _queue = IngestionQueue()
 
     _retriever = HybridRetriever(
-        settings=_settings, sqlite=_sqlite, chroma=_chroma, kuzu=_kuzu,
+        settings=_settings,
+        sqlite=_sqlite,
+        chroma=_chroma,
+        kuzu=_kuzu,
     )
 
     _chat_engine = ChatEngine(
-        settings=_settings, sqlite=_sqlite, retriever=_retriever,
+        settings=_settings,
+        sqlite=_sqlite,
+        retriever=_retriever,
     )
 
     _forget_manager = ForgetManager(
-        settings=_settings, sqlite=_sqlite, chroma=_chroma, kuzu=_kuzu,
+        settings=_settings,
+        sqlite=_sqlite,
+        chroma=_chroma,
+        kuzu=_kuzu,
     )
 
     _migration_worker = ModelMigrationWorker(
-        settings=_settings, sqlite=_sqlite, chroma=_chroma,
+        settings=_settings,
+        sqlite=_sqlite,
+        chroma=_chroma,
     )
 
     _slo_monitor = SLOMonitor()

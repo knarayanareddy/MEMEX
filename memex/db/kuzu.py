@@ -11,7 +11,7 @@ Handles:
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 from ..config.settings import Settings, get_settings
 from ..observability.logging import get_logger
@@ -50,7 +50,7 @@ CREATE REL TABLE IF NOT EXISTS CONTAINS (
 class KuzuGraph:
     """KuzuDB embedded graph database wrapper."""
 
-    def __init__(self, kuzu_path: Optional[Path] = None, settings: Optional[Settings] = None):
+    def __init__(self, kuzu_path: Path | None = None, settings: Settings | None = None):
         self._settings = settings or get_settings()
         self._kuzu_path = kuzu_path or self._settings.kuzu_path
         self._conn = None
@@ -87,7 +87,9 @@ class KuzuGraph:
     # Node operations
     # ------------------------------------------------------------------
 
-    def add_document_node(self, doc_id: str, source_type: str, source_path: str, captured_at: str) -> None:
+    def add_document_node(
+        self, doc_id: str, source_type: str, source_path: str, captured_at: str
+    ) -> None:
         """Add a Document node."""
         self.connection.execute(
             """MERGE (d:Document {id: $id})
@@ -125,9 +127,7 @@ class KuzuGraph:
             {"eid": entity_id, "did": document_id, "conf": confidence, "mt": mention_text},
         )
 
-    def add_mentioned_in_chunk(
-        self, entity_id: str, chunk_id: str, confidence: float
-    ) -> None:
+    def add_mentioned_in_chunk(self, entity_id: str, chunk_id: str, confidence: float) -> None:
         """Create MENTIONED_IN_CHUNK edge."""
         self.connection.execute(
             """MATCH (e:Entity {id: $eid}), (c:Chunk {id: $cid})
@@ -150,8 +150,12 @@ class KuzuGraph:
                MERGE (s)-[:RELATED_TO {predicate: $pred, confidence: $conf,
                         evidence: $ev, document_id: $did}]->(o)""",
             {
-                "sid": subject_id, "oid": object_id, "pred": predicate,
-                "conf": confidence, "ev": evidence, "did": document_id,
+                "sid": subject_id,
+                "oid": object_id,
+                "pred": predicate,
+                "conf": confidence,
+                "ev": evidence,
+                "did": document_id,
             },
         )
 
@@ -184,12 +188,14 @@ class KuzuGraph:
         docs = []
         while result.has_next():
             row = result.get_next()
-            docs.append({
-                "doc_id": row[0],
-                "source_type": row[1],
-                "source_path": row[2],
-                "captured_at": row[3],
-            })
+            docs.append(
+                {
+                    "doc_id": row[0],
+                    "source_type": row[1],
+                    "source_path": row[2],
+                    "captured_at": row[3],
+                }
+            )
         return docs
 
     def get_entity_with_neighbors(self, entity_id: str) -> dict[str, Any]:
@@ -281,14 +287,10 @@ class KuzuGraph:
     def get_stats(self) -> dict[str, Any]:
         """Get graph store statistics."""
         try:
-            node_result = self.connection.execute(
-                "MATCH (n) RETURN count(n)"
-            )
+            node_result = self.connection.execute("MATCH (n) RETURN count(n)")
             nodes = node_result.get_next()[0] if node_result.has_next() else 0
 
-            edge_result = self.connection.execute(
-                "MATCH ()-[r]->() RETURN count(r)"
-            )
+            edge_result = self.connection.execute("MATCH ()-[r]->() RETURN count(r)")
             edges = edge_result.get_next()[0] if edge_result.has_next() else 0
 
             return {

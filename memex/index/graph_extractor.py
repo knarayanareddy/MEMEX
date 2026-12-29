@@ -9,10 +9,9 @@ Writes to both KuzuDB and SQLite.
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
-from typing import Any, Optional
+from typing import Any
 
-from ..config.settings import Settings, get_settings, load_retrieval_weights
+from ..config.settings import Settings, get_settings
 from ..db.kuzu import KuzuGraph
 from ..db.sqlite import SQLiteDatabase
 from ..observability.logging import get_logger
@@ -42,9 +41,9 @@ class GraphExtractor:
 
     def __init__(
         self,
-        settings: Optional[Settings] = None,
-        kuzu: Optional[KuzuGraph] = None,
-        sqlite: Optional[SQLiteDatabase] = None,
+        settings: Settings | None = None,
+        kuzu: KuzuGraph | None = None,
+        sqlite: SQLiteDatabase | None = None,
     ):
         self._settings = settings or get_settings()
         self._kuzu = kuzu
@@ -55,6 +54,7 @@ class GraphExtractor:
         """Load spaCy model."""
         try:
             import spacy
+
             try:
                 self._nlp = spacy.load("en_core_web_trf")
             except OSError:
@@ -63,9 +63,11 @@ class GraphExtractor:
                 except OSError:
                     logger.warning("spacy_model_missing", action="downloading en_core_web_sm")
                     import subprocess
+
                     result = subprocess.run(
                         ["python", "-m", "spacy", "download", "en_core_web_sm"],
-                        capture_output=True, text=True,
+                        capture_output=True,
+                        text=True,
                     )
                     if result.returncode == 0:
                         self._nlp = spacy.load("en_core_web_sm")
@@ -131,7 +133,7 @@ class GraphExtractor:
         entity_type = entity_data["label"]
 
         # Always resolve entity_id deterministically
-        entity_id: Optional[str] = None
+        entity_id: str | None = None
 
         # SQLite — primary source of truth for entity identity
         if self._sqlite:
@@ -157,8 +159,10 @@ class GraphExtractor:
             try:
                 self._kuzu.add_entity_node(entity_id, canonical_name, entity_type)
                 self._kuzu.add_mentioned_in(
-                    entity_id, document_id,
-                    entity_data["confidence"], entity_data["text"],
+                    entity_id,
+                    document_id,
+                    entity_data["confidence"],
+                    entity_data["text"],
                 )
             except Exception as e:
                 logger.error("entity_kuzu_error", error=str(e))
@@ -173,9 +177,6 @@ class GraphExtractor:
         """Extract relations between entities using LLM (opt-in)."""
         if not self._settings.extract_relations:
             return []
-
-        weights = load_retrieval_weights()
-        threshold = weights.get("relation_extraction", {}).get("confidence_threshold", 0.5)
 
         entity_names = [e["text"] for e in entities]
         if len(entity_names) < 2:

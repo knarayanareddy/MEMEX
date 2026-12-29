@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 from functools import partial
-from typing import Optional
 
 from fastapi import APIRouter, Query, Request
 
@@ -24,8 +23,8 @@ async def _run_sync(func, *args, **kwargs):
 @router.get("/entities")
 async def list_entities(
     request: Request,
-    q: Optional[str] = None,
-    type: Optional[str] = None,
+    q: str | None = None,
+    type: str | None = None,
     limit: int = Query(20, ge=1, le=100),
 ) -> APIResponse:
     """List entities with optional search."""
@@ -33,6 +32,7 @@ async def list_entities(
     if q:
         entities = await _run_sync(db.search_entities, q, type, limit)
     else:
+
         def _list_all(db=db, limit=limit):
             with db.connection() as conn:
                 rows = conn.execute(
@@ -40,6 +40,7 @@ async def list_entities(
                     (limit,),
                 ).fetchall()
                 return [dict(r) for r in rows]
+
         entities = await _run_sync(_list_all)
     return APIResponse(success=True, data={"entities": entities})
 
@@ -60,9 +61,9 @@ async def get_entity(request: Request, entity_id: str) -> APIResponse:
 @router.get("/relations")
 async def list_relations(
     request: Request,
-    subject_id: Optional[str] = None,
-    object_id: Optional[str] = None,
-    predicate: Optional[str] = None,
+    subject_id: str | None = None,
+    object_id: str | None = None,
+    predicate: str | None = None,
     limit: int = Query(20, ge=1, le=100),
 ) -> APIResponse:
     """List relations with optional filters."""

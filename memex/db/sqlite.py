@@ -13,10 +13,11 @@ from __future__ import annotations
 import json
 import sqlite3
 import uuid
+from collections.abc import Generator
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Generator, Optional
+from typing import Any
 
 from ..config.settings import DocumentStatus, Settings, get_settings
 from ..observability.logging import get_logger
@@ -37,7 +38,7 @@ class SQLiteDatabase:
 
     _POOL_SIZE = 4  # Max cached connections
 
-    def __init__(self, db_path: Optional[Path] = None, settings: Optional[Settings] = None):
+    def __init__(self, db_path: Path | None = None, settings: Settings | None = None):
         self._settings = settings or get_settings()
         self._db_path = db_path or self._settings.db_path
         self._db_path.parent.mkdir(parents=True, exist_ok=True)
@@ -61,7 +62,6 @@ class SQLiteDatabase:
 
     def _acquire(self) -> sqlite3.Connection:
         """Acquire a connection from the pool (or create one)."""
-        import threading
         with self._pool_lock:
             if self._pool:
                 return self._pool.pop()
@@ -69,7 +69,6 @@ class SQLiteDatabase:
 
     def _release(self, conn: sqlite3.Connection) -> None:
         """Return a connection to the pool."""
-        import threading
         with self._pool_lock:
             if len(self._pool) < self._POOL_SIZE:
                 self._pool.append(conn)
@@ -91,7 +90,7 @@ class SQLiteDatabase:
 
     def run_migrations(self) -> None:
         """Execute all pending migrations using the Alembic-style runner."""
-        from .migrations.runner import run_pending_migrations, discover_migrations
+        from .migrations.runner import discover_migrations, run_pending_migrations
 
         # Ensure the initial migration exists
         migrations = discover_migrations()
@@ -116,13 +115,13 @@ class SQLiteDatabase:
         source_path: str,
         raw_content: bytes,
         checksum: str,
-        source_metadata: Optional[dict] = None,
-        conn: Optional[sqlite3.Connection] = None,
-    ) -> Optional[str]:
+        source_metadata: dict | None = None,
+        conn: sqlite3.Connection | None = None,
+    ) -> str | None:
         """Insert a new document. Returns document_id or None if duplicate."""
         doc_id = str(uuid.uuid4())
 
-        def _insert(c: sqlite3.Connection) -> Optional[str]:
+        def _insert(c: sqlite3.Connection) -> str | None:
             try:
                 c.execute(
                     """INSERT INTO documents
@@ -150,12 +149,13 @@ class SQLiteDatabase:
         with self.connection() as c:
             return _insert(c)
 
-    def get_document_by_checksum(self, checksum: str, conn: Optional[sqlite3.Connection] = None) -> Optional[dict]:
+    def get_document_by_checksum(
+        self, checksum: str, conn: sqlite3.Connection | None = None
+    ) -> dict | None:
         """Look up a document by its SHA-256 checksum."""
-        def _query(c: sqlite3.Connection) -> Optional[dict]:
-            row = c.execute(
-                "SELECT * FROM documents WHERE checksum = ?", (checksum,)
-            ).fetchone()
+
+        def _query(c: sqlite3.Connection) -> dict | None:
+            row = c.execute("SELECT * FROM documents WHERE checksum = ?", (checksum,)).fetchone()
             return dict(row) if row else None
 
         if conn:
@@ -163,7 +163,7 @@ class SQLiteDatabase:
         with self.connection() as c:
             return _query(c)
 
-    def get_document(self, doc_id: str) -> Optional[dict]:
+    def get_document(self, doc_id: str) -> dict | None:
         """Get a single document by ID."""
         with self.connection() as conn:
             row = conn.execute("SELECT * FROM documents WHERE id = ?", (doc_id,)).fetchone()
@@ -173,10 +173,11 @@ class SQLiteDatabase:
         self,
         doc_id: str,
         status: DocumentStatus,
-        error: Optional[str] = None,
-        conn: Optional[sqlite3.Connection] = None,
+        error: str | None = None,
+        conn: sqlite3.Connection | None = None,
     ) -> None:
         """Update document processing status."""
+
         def _update(c: sqlite3.Connection) -> None:
             if error:
                 c.execute(
@@ -201,9 +202,10 @@ class SQLiteDatabase:
         clean_content: str,
         content_type: str,
         word_count: int,
-        conn: Optional[sqlite3.Connection] = None,
+        conn: sqlite3.Connection | None = None,
     ) -> None:
         """Update document with parsed content."""
+
         def _update(c: sqlite3.Connection) -> None:
             c.execute(
                 """UPDATE documents
@@ -226,8 +228,9 @@ class SQLiteDatabase:
             with self.connection() as c:
                 _update(c)
 
-    def update_document_embedded(self, doc_id: str, conn: Optional[sqlite3.Connection] = None) -> None:
+    def update_document_embedded(self, doc_id: str, conn: sqlite3.Connection | None = None) -> None:
         """Mark document as fully embedded."""
+
         def _update(c: sqlite3.Connection) -> None:
             c.execute(
                 """UPDATE documents SET is_embedded = 1, embedded_at = ?, status = ?
@@ -241,8 +244,9 @@ class SQLiteDatabase:
             with self.connection() as c:
                 _update(c)
 
-    def update_document_graphed(self, doc_id: str, conn: Optional[sqlite3.Connection] = None) -> None:
+    def update_document_graphed(self, doc_id: str, conn: sqlite3.Connection | None = None) -> None:
         """Mark document as graphed."""
+
         def _update(c: sqlite3.Connection) -> None:
             c.execute(
                 """UPDATE documents SET is_graphed = 1, graphed_at = ? WHERE id = ?""",
@@ -277,10 +281,10 @@ class SQLiteDatabase:
 
     def list_documents(
         self,
-        source_type: Optional[str] = None,
-        status: Optional[str] = None,
-        after: Optional[str] = None,
-        before: Optional[str] = None,
+        source_type: str | None = None,
+        status: str | None = None,
+        after: str | None = None,
+        before: str | None = None,
         limit: int = 50,
         offset: int = 0,
     ) -> list[dict]:
@@ -328,8 +332,9 @@ class SQLiteDatabase:
                 logger.info("raw_content_purged", count=count)
             return count
 
-    def delete_document(self, doc_id: str, conn: Optional[sqlite3.Connection] = None) -> bool:
+    def delete_document(self, doc_id: str, conn: sqlite3.Connection | None = None) -> bool:
         """Delete a document and all dependent records."""
+
         def _delete(c: sqlite3.Connection) -> bool:
             cursor = c.execute("DELETE FROM documents WHERE id = ?", (doc_id,))
             return cursor.rowcount > 0
@@ -352,7 +357,7 @@ class SQLiteDatabase:
         total_chunks: int,
         start_char: int,
         end_char: int,
-        conn: Optional[sqlite3.Connection] = None,
+        conn: sqlite3.Connection | None = None,
     ) -> str:
         """Insert a chunk record."""
         chunk_id = str(uuid.uuid4())
@@ -363,8 +368,16 @@ class SQLiteDatabase:
                    (id, document_id, content, token_count, chunk_index,
                     total_chunks, start_char, end_char)
                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
-                (chunk_id, document_id, content, token_count, chunk_index,
-                 total_chunks, start_char, end_char),
+                (
+                    chunk_id,
+                    document_id,
+                    content,
+                    token_count,
+                    chunk_index,
+                    total_chunks,
+                    start_char,
+                    end_char,
+                ),
             )
             return chunk_id
 
@@ -382,8 +395,11 @@ class SQLiteDatabase:
             ).fetchall()
             return [dict(r) for r in rows]
 
-    def update_chunk_chroma_id(self, chunk_id: str, chroma_id: str, conn: Optional[sqlite3.Connection] = None) -> None:
+    def update_chunk_chroma_id(
+        self, chunk_id: str, chroma_id: str, conn: sqlite3.Connection | None = None
+    ) -> None:
         """Update chunk with Chroma vector ID."""
+
         def _update(c: sqlite3.Connection) -> None:
             c.execute(
                 "UPDATE chunks SET chroma_id = ?, embedded_at = ? WHERE id = ?",
@@ -396,8 +412,11 @@ class SQLiteDatabase:
             with self.connection() as c:
                 _update(c)
 
-    def delete_chunks_for_document(self, doc_id: str, conn: Optional[sqlite3.Connection] = None) -> int:
+    def delete_chunks_for_document(
+        self, doc_id: str, conn: sqlite3.Connection | None = None
+    ) -> int:
         """Delete all chunks for a document."""
+
         def _delete(c: sqlite3.Connection) -> int:
             cursor = c.execute("DELETE FROM chunks WHERE document_id = ?", (doc_id,))
             return cursor.rowcount
@@ -407,7 +426,7 @@ class SQLiteDatabase:
         with self.connection() as c:
             return _delete(c)
 
-    def get_chunk_by_id(self, chunk_id: str) -> Optional[dict]:
+    def get_chunk_by_id(self, chunk_id: str) -> dict | None:
         """Get a single chunk by ID."""
         with self.connection() as conn:
             row = conn.execute("SELECT * FROM chunks WHERE id = ?", (chunk_id,)).fetchone()
@@ -427,12 +446,14 @@ class SQLiteDatabase:
         self,
         canonical_name: str,
         entity_type: str,
-        conn: Optional[sqlite3.Connection] = None,
+        conn: sqlite3.Connection | None = None,
     ) -> str:
         """Insert or update an entity. Returns entity_id."""
+
         def _upsert(c: sqlite3.Connection) -> str:
             existing = c.execute(
-                "SELECT id, mention_count FROM entities WHERE canonical_name = ? AND entity_type = ?",
+                "SELECT id, mention_count FROM entities "
+                "WHERE canonical_name = ? AND entity_type = ?",
                 (canonical_name, entity_type),
             ).fetchone()
 
@@ -447,7 +468,8 @@ class SQLiteDatabase:
             else:
                 entity_id = str(uuid.uuid4())
                 c.execute(
-                    """INSERT INTO entities (id, canonical_name, entity_type, first_seen, last_seen, mention_count)
+                    """INSERT INTO entities
+                       (id, canonical_name, entity_type, first_seen, last_seen, mention_count)
                        VALUES (?, ?, ?, ?, ?, 1)""",
                     (entity_id, canonical_name, entity_type, now, now),
                 )
@@ -466,7 +488,7 @@ class SQLiteDatabase:
         mention_text: str,
         start_char: int,
         confidence: float,
-        conn: Optional[sqlite3.Connection] = None,
+        conn: sqlite3.Connection | None = None,
     ) -> str:
         """Record an entity mention in a document."""
         mention_id = str(uuid.uuid4())
@@ -474,10 +496,19 @@ class SQLiteDatabase:
         def _insert(c: sqlite3.Connection) -> str:
             c.execute(
                 """INSERT INTO entity_mentions
-                   (id, entity_id, document_id, chunk_id, mention_text, start_char, confidence, mentioned_at)
+                   (id, entity_id, document_id, chunk_id, mention_text,
+                    start_char, confidence, mentioned_at)
                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
-                (mention_id, entity_id, document_id, chunk_id, mention_text,
-                 start_char, confidence, datetime.utcnow().isoformat()),
+                (
+                    mention_id,
+                    entity_id,
+                    document_id,
+                    chunk_id,
+                    mention_text,
+                    start_char,
+                    confidence,
+                    datetime.utcnow().isoformat(),
+                ),
             )
             return mention_id
 
@@ -494,8 +525,8 @@ class SQLiteDatabase:
         document_id: str,
         chunk_id: str,
         confidence: float,
-        evidence: Optional[str] = None,
-        conn: Optional[sqlite3.Connection] = None,
+        evidence: str | None = None,
+        conn: sqlite3.Connection | None = None,
     ) -> str:
         """Insert a relation between entities."""
         rel_id = str(uuid.uuid4())
@@ -506,8 +537,17 @@ class SQLiteDatabase:
                    (id, subject_id, predicate, object_id, document_id, chunk_id,
                     confidence, evidence, extracted_at)
                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                (rel_id, subject_id, predicate, object_id, document_id, chunk_id,
-                 confidence, evidence, datetime.utcnow().isoformat()),
+                (
+                    rel_id,
+                    subject_id,
+                    predicate,
+                    object_id,
+                    document_id,
+                    chunk_id,
+                    confidence,
+                    evidence,
+                    datetime.utcnow().isoformat(),
+                ),
             )
             return rel_id
 
@@ -516,8 +556,11 @@ class SQLiteDatabase:
         with self.connection() as c:
             return _insert(c)
 
-    def delete_entity_mentions_for_document(self, doc_id: str, conn: Optional[sqlite3.Connection] = None) -> int:
+    def delete_entity_mentions_for_document(
+        self, doc_id: str, conn: sqlite3.Connection | None = None
+    ) -> int:
         """Delete all entity mentions for a document."""
+
         def _delete(c: sqlite3.Connection) -> int:
             cursor = c.execute("DELETE FROM entity_mentions WHERE document_id = ?", (doc_id,))
             return cursor.rowcount
@@ -527,8 +570,11 @@ class SQLiteDatabase:
         with self.connection() as c:
             return _delete(c)
 
-    def delete_relations_for_document(self, doc_id: str, conn: Optional[sqlite3.Connection] = None) -> int:
+    def delete_relations_for_document(
+        self, doc_id: str, conn: sqlite3.Connection | None = None
+    ) -> int:
         """Delete all relations for a document."""
+
         def _delete(c: sqlite3.Connection) -> int:
             cursor = c.execute("DELETE FROM relations WHERE document_id = ?", (doc_id,))
             return cursor.rowcount
@@ -538,8 +584,9 @@ class SQLiteDatabase:
         with self.connection() as c:
             return _delete(c)
 
-    def cleanup_orphan_entities(self, conn: Optional[sqlite3.Connection] = None) -> int:
+    def cleanup_orphan_entities(self, conn: sqlite3.Connection | None = None) -> int:
         """Delete entities with no remaining mentions."""
+
         def _cleanup(c: sqlite3.Connection) -> int:
             cursor = c.execute(
                 "DELETE FROM entities WHERE id NOT IN (SELECT entity_id FROM entity_mentions)"
@@ -561,7 +608,9 @@ class SQLiteDatabase:
             row = conn.execute("SELECT COUNT(*) as cnt FROM relations").fetchone()
             return row["cnt"]
 
-    def search_entities(self, query: str, entity_type: Optional[str] = None, limit: int = 20) -> list[dict]:
+    def search_entities(
+        self, query: str, entity_type: str | None = None, limit: int = 20
+    ) -> list[dict]:
         """Search entities by name."""
         with self.connection() as conn:
             sql = "SELECT * FROM entities WHERE canonical_name LIKE ?"
@@ -577,12 +626,13 @@ class SQLiteDatabase:
     # Conversation operations
     # ------------------------------------------------------------------
 
-    def create_conversation(self, title: Optional[str] = None) -> str:
+    def create_conversation(self, title: str | None = None) -> str:
         """Create a new conversation session."""
         session_id = str(uuid.uuid4())
         with self.connection() as conn:
             conn.execute(
-                "INSERT INTO conversations (id, created_at, last_active, title) VALUES (?, ?, ?, ?)",
+                "INSERT INTO conversations (id, created_at, last_active, title) "
+                "VALUES (?, ?, ?, ?)",
                 (session_id, datetime.utcnow().isoformat(), datetime.utcnow().isoformat(), title),
             )
         return session_id
@@ -592,16 +642,23 @@ class SQLiteDatabase:
         session_id: str,
         role: str,
         content: str,
-        sources_cited: Optional[list[str]] = None,
+        sources_cited: list[str] | None = None,
     ) -> str:
         """Add a turn to a conversation."""
         turn_id = str(uuid.uuid4())
         with self.connection() as conn:
             conn.execute(
-                """INSERT INTO conversation_turns (id, session_id, role, content, sources_cited, created_at)
+                """INSERT INTO conversation_turns
+                   (id, session_id, role, content, sources_cited, created_at)
                    VALUES (?, ?, ?, ?, ?, ?)""",
-                (turn_id, session_id, role, content,
-                 json.dumps(sources_cited or []), datetime.utcnow().isoformat()),
+                (
+                    turn_id,
+                    session_id,
+                    role,
+                    content,
+                    json.dumps(sources_cited or []),
+                    datetime.utcnow().isoformat(),
+                ),
             )
             conn.execute(
                 "UPDATE conversations SET last_active = ? WHERE id = ?",
@@ -642,8 +699,8 @@ class SQLiteDatabase:
     def insert_forget_log(
         self,
         document_id: str,
-        source_path: Optional[str],
-        source_type: Optional[str],
+        source_path: str | None,
+        source_type: str | None,
         chroma_verified: bool,
         kuzu_verified: bool,
         sqlite_verified: bool,
@@ -653,10 +710,18 @@ class SQLiteDatabase:
         with self.connection() as conn:
             conn.execute(
                 """INSERT INTO forget_log
-                   (id, document_id, source_path, source_type, chroma_verified, kuzu_verified, sqlite_verified)
+                   (id, document_id, source_path, source_type,
+                    chroma_verified, kuzu_verified, sqlite_verified)
                    VALUES (?, ?, ?, ?, ?, ?, ?)""",
-                (log_id, document_id, source_path, source_type,
-                 int(chroma_verified), int(kuzu_verified), int(sqlite_verified)),
+                (
+                    log_id,
+                    document_id,
+                    source_path,
+                    source_type,
+                    int(chroma_verified),
+                    int(kuzu_verified),
+                    int(sqlite_verified),
+                ),
             )
         return log_id
 
@@ -681,12 +746,10 @@ class SQLiteDatabase:
             )
         return model_id
 
-    def get_active_model(self) -> Optional[dict]:
+    def get_active_model(self) -> dict | None:
         """Get the currently active embedding model."""
         with self.connection() as conn:
-            row = conn.execute(
-                "SELECT * FROM embed_model_registry WHERE is_active = 1"
-            ).fetchone()
+            row = conn.execute("SELECT * FROM embed_model_registry WHERE is_active = 1").fetchone()
             return dict(row) if row else None
 
     def set_active_model(self, model_id: str) -> None:
@@ -724,13 +787,11 @@ class SQLiteDatabase:
 
         # FTS5 special characters that can break parsing
         # Remove: * ? ( ) { } [ ] ^ : = ! @ # % & \ ~
-        cleaned = re.sub(r'[*?(){}\[\]^:=!@#%&\\~]', ' ', query)
+        cleaned = re.sub(r"[*?(){}\[\]^:=!@#%&\\~]", " ", query)
 
         # Remove FTS5 keywords that could change query semantics
         # (case-insensitive, word-boundary)
-        cleaned = re.sub(
-            r'\b(AND|OR|NOT|NEAR)\b', ' ', cleaned, flags=re.IGNORECASE
-        )
+        cleaned = re.sub(r"\b(AND|OR|NOT|NEAR)\b", " ", cleaned, flags=re.IGNORECASE)
 
         # Collapse whitespace and split into tokens
         tokens = cleaned.split()
@@ -746,7 +807,7 @@ class SQLiteDatabase:
             safe_token = token.replace('"', '""')
             escaped_tokens.append(f'"{safe_token}"')
 
-        return ' OR '.join(escaped_tokens)
+        return " OR ".join(escaped_tokens)
 
     def fts_search(self, query: str, limit: int = 50) -> list[dict]:
         """Full-text search using SQLite FTS5 BM25.
@@ -789,7 +850,8 @@ class SQLiteDatabase:
             relation_count = conn.execute("SELECT COUNT(*) as c FROM relations").fetchone()["c"]
             conv_count = conn.execute("SELECT COUNT(*) as c FROM conversations").fetchone()["c"]
             failed = conn.execute(
-                "SELECT COUNT(*) as c FROM documents WHERE status IN ('FAILED', 'PARSE_FAILED', 'FORGET_FAILED')"
+                "SELECT COUNT(*) as c FROM documents WHERE status IN "
+                "('FAILED', 'PARSE_FAILED', 'FORGET_FAILED')"
             ).fetchone()["c"]
             by_source = self.count_documents_by_source()
 

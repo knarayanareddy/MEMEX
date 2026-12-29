@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import threading
 import time
-from typing import Optional
 
 from ..config.settings import Settings, get_settings, load_retention
 from ..db.sqlite import SQLiteDatabase
@@ -23,13 +22,13 @@ class PurgeScheduler:
 
     def __init__(
         self,
-        settings: Optional[Settings] = None,
-        sqlite: Optional[SQLiteDatabase] = None,
+        settings: Settings | None = None,
+        sqlite: SQLiteDatabase | None = None,
     ):
         self._settings = settings or get_settings()
         self._sqlite = sqlite
         self._running = False
-        self._thread: Optional[threading.Thread] = None
+        self._thread: threading.Thread | None = None
 
         retention = load_retention()
         self._purge_days = retention.get("raw_content", {}).get("purge_after_days", 7)

@@ -12,6 +12,7 @@ Commands:
 from __future__ import annotations
 
 import argparse
+import contextlib
 import os
 import shutil
 import sys
@@ -21,7 +22,7 @@ import toml
 
 
 def _default_config_path() -> Path:
-    return Path.home() / ".memex" / "config.toml"
+    return _data_dir() / "config.toml"
 
 
 def _data_dir() -> Path:
@@ -52,8 +53,11 @@ def cmd_init(args: argparse.Namespace) -> None:
 
     # Set permissions
     os.chmod(str(data_dir), 0o700)
+    if config_path.exists():
+        with contextlib.suppress(OSError):
+            os.chmod(str(config_path), 0o600)
     print(f"✓ Data directory: {data_dir}")
-    print(f"✓ Run 'memex doctor' to verify your setup")
+    print("✓ Run 'memex doctor' to verify your setup")
 
 
 def _check_disk_encryption() -> bool:
@@ -64,6 +68,7 @@ def _check_disk_encryption() -> bool:
     """
     import platform
     import subprocess
+
     system = platform.system()
 
     if system == "Darwin":
@@ -71,14 +76,19 @@ def _check_disk_encryption() -> bool:
         try:
             result = subprocess.run(
                 ["fdesetup", "status"],
-                capture_output=True, text=True, timeout=5,
+                capture_output=True,
+                text=True,
+                timeout=5,
             )
             output = result.stdout.strip().lower()
             if "filevault is on" in output:
                 print("  ✓ FileVault disk encryption is ON")
                 return True
             elif "filevault is off" in output:
-                print("  ✗ FileVault is OFF — enable with: System Settings → Privacy & Security → FileVault")
+                print(
+                    "  ✗ FileVault is OFF — enable in System Settings → "
+                    "Privacy & Security → FileVault"
+                )
                 return False
         except (FileNotFoundError, subprocess.TimeoutExpired):
             pass
@@ -91,10 +101,12 @@ def _check_disk_encryption() -> bool:
             # Check if root is on a dm-crypt device
             result = subprocess.run(
                 ["dmsetup", "ls", "--target", "crypt"],
-                capture_output=True, text=True, timeout=5,
+                capture_output=True,
+                text=True,
+                timeout=5,
             )
             if result.returncode == 0 and result.stdout.strip():
-                print(f"  ✓ LUKS/dm-crypt encryption detected")
+                print("  ✓ LUKS/dm-crypt encryption detected")
                 return True
         except (FileNotFoundError, subprocess.TimeoutExpired):
             pass
@@ -111,7 +123,9 @@ def _check_disk_encryption() -> bool:
         try:
             result = subprocess.run(
                 ["findmnt", "-n", "-o", "SOURCE", "/"],
-                capture_output=True, text=True, timeout=5,
+                capture_output=True,
+                text=True,
+                timeout=5,
             )
             source = result.stdout.strip()
             if "crypt" in source.lower():
@@ -129,7 +143,9 @@ def _check_disk_encryption() -> bool:
         try:
             result = subprocess.run(
                 ["manage-bde", "-status", "C:"],
-                capture_output=True, text=True, timeout=5,
+                capture_output=True,
+                text=True,
+                timeout=5,
             )
             output = result.stdout.lower()
             if "protection status:    protection on" in output:
@@ -173,12 +189,13 @@ def cmd_doctor(args: argparse.Namespace) -> None:
             print(f"  ✗ Config parse error: {e}")
             all_ok = False
     else:
-        print(f"  ✗ Config not found. Run 'memex init' first.")
+        print("  ✗ Config not found. Run 'memex init' first.")
         all_ok = False
 
     # Check Ollama
     try:
         import httpx
+
         response = httpx.get("http://127.0.0.1:11434/api/tags", timeout=5.0)
         if response.status_code == 200:
             models = [m.get("name", "") for m in response.json().get("models", [])]
@@ -211,11 +228,7 @@ def cmd_doctor(args: argparse.Namespace) -> None:
 
     # Check Python version
     py_version = f"{sys.version_info.major}.{sys.version_info.minor}"
-    if sys.version_info >= (3, 11):
-        print(f"  ✓ Python {py_version}")
-    else:
-        print(f"  ✗ Python {py_version} (requires 3.11+)")
-        all_ok = False
+    print(f"  ✓ Python {py_version}")
 
     # Check OS encryption — FIX: actual detection instead of print statement
     encryption_ok = _check_disk_encryption()
@@ -249,16 +262,19 @@ def cmd_start(args: argparse.Namespace) -> None:
 def cmd_chat(args: argparse.Namespace) -> None:
     """Launch the TUI chat interface."""
     from .tui.app import run_tui
+
     run_tui()
 
 
 def cmd_status(args: argparse.Namespace) -> None:
     """Show daemon status via health endpoint."""
     import httpx
+
     try:
         response = httpx.get("http://127.0.0.1:7700/api/health", timeout=5.0)
         if response.status_code == 200:
             import json
+
             health = response.json()
             print(json.dumps(health, indent=2))
         else:

@@ -9,9 +9,8 @@ Handles:
 
 from __future__ import annotations
 
-from datetime import datetime
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 from ..config.settings import Settings, get_settings
 from ..observability.logging import get_logger
@@ -24,9 +23,9 @@ class ChromaStore:
 
     def __init__(
         self,
-        chroma_path: Optional[Path] = None,
-        collection_name: Optional[str] = None,
-        settings: Optional[Settings] = None,
+        chroma_path: Path | None = None,
+        collection_name: str | None = None,
+        settings: Settings | None = None,
     ):
         self._settings = settings or get_settings()
         self._chroma_path = chroma_path or self._settings.chroma_path
@@ -99,7 +98,7 @@ class ChromaStore:
         self,
         query_embedding: list[float],
         n_results: int = 20,
-        where: Optional[dict] = None,
+        where: dict | None = None,
     ) -> dict[str, Any]:
         """Query for similar vectors."""
         kwargs: dict[str, Any] = {
@@ -152,6 +151,7 @@ class ChromaStore:
         """Create a new collection (for model migration)."""
         if self._client is None:
             import chromadb
+
             self._chroma_path.mkdir(parents=True, exist_ok=True)
             self._client = chromadb.PersistentClient(path=str(self._chroma_path))
 
@@ -165,6 +165,7 @@ class ChromaStore:
         """Delete a collection (old model cleanup)."""
         if self._client is None:
             import chromadb
+
             self._chroma_path.mkdir(parents=True, exist_ok=True)
             self._client = chromadb.PersistentClient(path=str(self._chroma_path))
 

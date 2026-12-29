@@ -1,7 +1,5 @@
 """Unit tests for redactor."""
 
-import pytest
-
 from memex.protect.redactor import Redactor
 
 
@@ -54,8 +52,7 @@ class TestRedactor:
 
     def test_multiple_patterns(self):
         text = (
-            "key=sk-aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789abcdefghij12 "
-            "and AWS=AKIAIOSFODNN7EXAMPLE"
+            "key=sk-aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789abcdefghij12 and AWS=AKIAIOSFODNN7EXAMPLE"
         )
         result = self.redactor.redact(text)
         assert result.count("[REDACTED:") >= 2

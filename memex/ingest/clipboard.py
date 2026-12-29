@@ -10,7 +10,7 @@ from __future__ import annotations
 import hashlib
 import time
 from datetime import datetime
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING
 
 from ..config.settings import Priority, RawDocument, Settings, get_settings
 from ..observability.logging import get_logger
@@ -26,11 +26,11 @@ class ClipboardIngestor:
 
     source_type = "clipboard"
 
-    def __init__(self, queue: "IngestionQueue", settings: Optional[Settings] = None):
+    def __init__(self, queue: IngestionQueue, settings: Settings | None = None):
         self._settings = settings or get_settings()
         self._queue = queue
         self._running = False
-        self._thread: Optional[object] = None
+        self._thread: object | None = None
         self._last_checksum: str = ""
 
     def poll(self) -> list[RawDocument]:
@@ -39,6 +39,7 @@ class ClipboardIngestor:
 
         try:
             import pyperclip
+
             content = pyperclip.paste()
 
             if not content or not content.strip():
@@ -75,10 +76,9 @@ class ClipboardIngestor:
     def start(self) -> None:
         """Start the clipboard poller."""
         import threading
+
         self._running = True
-        self._thread = threading.Thread(
-            target=self._run_loop, daemon=True, name="ingest-clipboard"
-        )
+        self._thread = threading.Thread(target=self._run_loop, daemon=True, name="ingest-clipboard")
         self._thread.start()
         logger.info("clipboard_ingestor_started")
 

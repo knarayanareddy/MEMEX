@@ -1,7 +1,5 @@
 """Unit tests for SQLite database operations."""
 
-import pytest
-
 from memex.config.settings import DocumentStatus
 
 
@@ -80,8 +78,8 @@ class TestChunkOperations:
     def test_insert_and_get_chunks(self, sqlite_db):
         doc_id = sqlite_db.insert_document("fs", "/t", b"x", "chunk_test_1")
 
-        c1 = sqlite_db.insert_chunk(doc_id, "chunk 1", 2, 0, 2, 0, 7)
-        c2 = sqlite_db.insert_chunk(doc_id, "chunk 2", 2, 1, 2, 8, 15)
+        sqlite_db.insert_chunk(doc_id, "chunk 1", 2, 0, 2, 0, 7)
+        sqlite_db.insert_chunk(doc_id, "chunk 2", 2, 1, 2, 8, 15)
 
         chunks = sqlite_db.get_chunks_for_document(doc_id)
         assert len(chunks) == 2
@@ -120,7 +118,9 @@ class TestConversationOperations:
         sid = sqlite_db.create_conversation()
         sqlite_db.add_conversation_turn(sid, "user", "What is Python?")
         sqlite_db.add_conversation_turn(
-            sid, "assistant", "Python is a language.",
+            sid,
+            "assistant",
+            "Python is a language.",
             sources_cited=["chunk_1"],
         )
 

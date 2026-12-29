@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import math
 from datetime import datetime
-from typing import Any, Optional
+from typing import Any
 
 from ..config.settings import (
     RetrievalResult,
@@ -39,11 +39,11 @@ class HybridRetriever:
 
     def __init__(
         self,
-        settings: Optional[Settings] = None,
-        sqlite: Optional[SQLiteDatabase] = None,
-        chroma: Optional[ChromaStore] = None,
-        kuzu: Optional[KuzuGraph] = None,
-        embedder: Optional[Embedder] = None,
+        settings: Settings | None = None,
+        sqlite: SQLiteDatabase | None = None,
+        chroma: ChromaStore | None = None,
+        kuzu: KuzuGraph | None = None,
+        embedder: Embedder | None = None,
     ):
         self._settings = settings or get_settings()
         self._sqlite = sqlite
@@ -77,7 +77,7 @@ class HybridRetriever:
                 ids = results.get("ids", [[]])[0]
                 distances = results.get("distances", [[]])[0]
 
-                for chunk_id, distance in zip(ids, distances):
+                for chunk_id, distance in zip(ids, distances, strict=False):
                     # Convert cosine distance to similarity score [0, 1]
                     similarity = max(0.0, 1.0 - distance)
                     scores[chunk_id] = similarity
@@ -186,10 +186,11 @@ class HybridRetriever:
     def _extract_query_entities(query: str) -> list[str]:
         """Simple entity extraction from query text."""
         import re
+
         # Capitalized multi-word phrases (basic heuristic)
-        entities = re.findall(r'\b[A-Z][a-z]+(?:\s+[A-Z][a-z]+)+\b', query)
+        entities = re.findall(r"\b[A-Z][a-z]+(?:\s+[A-Z][a-z]+)+\b", query)
         # Also extract capitalized single words
-        entities.extend(re.findall(r'\b[A-Z][a-z]+\b', query))
+        entities.extend(re.findall(r"\b[A-Z][a-z]+\b", query))
         return list(set(entities))
 
     # ------------------------------------------------------------------
@@ -213,7 +214,9 @@ class HybridRetriever:
         w_time = self._weights.get("temporal_weight", 0.10)
 
         # Gather all candidate chunk IDs
-        all_ids = set(vector_scores) | set(keyword_scores) | set(graph_scores) | set(temporal_scores)
+        all_ids = (
+            set(vector_scores) | set(keyword_scores) | set(graph_scores) | set(temporal_scores)
+        )
 
         results = []
         for chunk_id in all_ids:
@@ -236,10 +239,10 @@ class HybridRetriever:
     def retrieve(
         self,
         query: str,
-        top_k: Optional[int] = None,
-        after: Optional[str] = None,
-        before: Optional[str] = None,
-        source_type: Optional[str] = None,
+        top_k: int | None = None,
+        after: str | None = None,
+        before: str | None = None,
+        source_type: str | None = None,
     ) -> list[RetrievalResult]:
         """Execute hybrid retrieval.
 
@@ -253,8 +256,9 @@ class HybridRetriever:
         Returns:
             List of RetrievalResult sorted by combined score.
         """
-        top_k = min(top_k or self._limits.get("default_top_k", 20),
-                    self._limits.get("max_top_k", 50))
+        top_k = min(
+            top_k or self._limits.get("default_top_k", 20), self._limits.get("max_top_k", 50)
+        )
 
         with SLOTimer("hybrid_retrieval_ms"):
             # Generate query embedding
@@ -268,9 +272,7 @@ class HybridRetriever:
             graph_scores = self._graph_signal(query)
 
             # Gather all chunk IDs for temporal scoring
-            all_chunk_ids = list(
-                set(vector_scores) | set(keyword_scores) | set(graph_scores)
-            )
+            all_chunk_ids = list(set(vector_scores) | set(keyword_scores) | set(graph_scores))
             temporal_scores = self._temporal_signal(all_chunk_ids)
 
             # Fuse scores
@@ -303,19 +305,21 @@ class HybridRetriever:
                 except (ValueError, TypeError):
                     captured_at = datetime.utcnow()
 
-                results.append(RetrievalResult(
-                    chunk_id=chunk_id,
-                    document_id=chunk["document_id"],
-                    content=chunk["content"],
-                    combined_score=combined,
-                    vector_score=vec,
-                    keyword_score=kw,
-                    graph_score=graph,
-                    temporal_score=temporal,
-                    source_type=doc["source_type"],
-                    source_path=doc["source_path"],
-                    captured_at=captured_at,
-                ))
+                results.append(
+                    RetrievalResult(
+                        chunk_id=chunk_id,
+                        document_id=chunk["document_id"],
+                        content=chunk["content"],
+                        combined_score=combined,
+                        vector_score=vec,
+                        keyword_score=kw,
+                        graph_score=graph,
+                        temporal_score=temporal,
+                        source_type=doc["source_type"],
+                        source_path=doc["source_path"],
+                        captured_at=captured_at,
+                    )
+                )
 
             # Assign citation indices (1-based)
             for i, result in enumerate(results, 1):

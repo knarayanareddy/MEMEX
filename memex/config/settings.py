@@ -9,16 +9,16 @@ Reads from:
 
 from __future__ import annotations
 
+import contextlib
 import os
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 import toml
-
 
 # ---------------------------------------------------------------------------
 # Paths
@@ -26,6 +26,7 @@ import toml
 
 _DEFAULT_DATA_DIR = Path.home() / ".memex"
 _ADDENDA_DIR = Path(__file__).parent  # config/ package directory
+_LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
 
 
 def _data_dir() -> Path:
@@ -35,6 +36,7 @@ def _data_dir() -> Path:
 # ---------------------------------------------------------------------------
 # Enums
 # ---------------------------------------------------------------------------
+
 
 class Priority(Enum):
     CRITICAL = 0
@@ -71,9 +73,11 @@ class DocumentStatus(Enum):
 # Data contracts
 # ---------------------------------------------------------------------------
 
+
 @dataclass
 class RawDocument:
     """Canonical interface between INGEST and PARSE."""
+
     source_type: str
     source_path: str
     raw_bytes: bytes
@@ -86,9 +90,10 @@ class RawDocument:
     def __post_init__(self) -> None:
         if not self.checksum:
             import hashlib
+
             self.checksum = hashlib.sha256(self.raw_bytes).hexdigest()
 
-    def __lt__(self, other: "RawDocument") -> bool:
+    def __lt__(self, other: RawDocument) -> bool:
         """Priority queue comparison — lower priority value = higher priority."""
         if not isinstance(other, RawDocument):
             return NotImplemented
@@ -98,10 +103,11 @@ class RawDocument:
 @dataclass
 class ParsedDocument:
     """Canonical interface between PARSE and INDEX."""
+
     document_id: str
     clean_content: str
     content_type: ContentType
-    language: Optional[str] = None
+    language: str | None = None
     word_count: int = 0
     char_count: int = 0
     parse_metadata: dict[str, Any] = field(default_factory=dict)
@@ -117,6 +123,7 @@ class ParsedDocument:
 @dataclass
 class Chunk:
     """Atomic retrieval unit."""
+
     chunk_id: str = field(default_factory=lambda: str(uuid.uuid4()))
     document_id: str = ""
     content: str = ""
@@ -125,12 +132,13 @@ class Chunk:
     total_chunks: int = 0
     start_char: int = 0
     end_char: int = 0
-    chroma_id: Optional[str] = None
+    chroma_id: str | None = None
 
 
 @dataclass
 class RetrievalResult:
     """Result from hybrid retrieval."""
+
     chunk_id: str
     document_id: str
     content: str
@@ -148,6 +156,7 @@ class RetrievalResult:
 @dataclass
 class ConversationTurn:
     """Single turn in a chat conversation."""
+
     turn_id: str = field(default_factory=lambda: str(uuid.uuid4()))
     session_id: str = ""
     role: str = "user"
@@ -159,6 +168,7 @@ class ConversationTurn:
 # ---------------------------------------------------------------------------
 # Addenda loaders
 # ---------------------------------------------------------------------------
+
 
 def _load_toml(filename: str) -> dict[str, Any]:
     """Load a TOML file from the addenda directory."""
@@ -196,6 +206,7 @@ def load_slos() -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 # Settings
 # ---------------------------------------------------------------------------
+
 
 @dataclass
 class Settings:
@@ -239,11 +250,26 @@ class Settings:
     extract_relations: bool = False
 
     # Addenda (lazy-loaded)
-    _retrieval_weights: Optional[dict] = None
-    _retention: Optional[dict] = None
-    _chunking: Optional[dict] = None
-    _redaction: Optional[dict] = None
-    _slos: Optional[dict] = None
+    _retrieval_weights: dict | None = None
+    _retention: dict | None = None
+    _chunking: dict | None = None
+    _redaction: dict | None = None
+    _slos: dict | None = None
+
+    def __post_init__(self) -> None:
+        """Fail closed on non-loopback network configuration."""
+        from urllib.parse import urlsplit
+
+        if self.api_host not in _LOOPBACK_HOSTS:
+            raise ValueError(
+                f"api_host must be a loopback address ({sorted(_LOOPBACK_HOSTS)}), "
+                f"got {self.api_host!r}"
+            )
+        parsed = urlsplit(self.ollama_base_url)
+        if parsed.scheme not in ("http", "https") or parsed.hostname not in _LOOPBACK_HOSTS:
+            raise ValueError(
+                f"ollama_base_url must point to a loopback host, got {self.ollama_base_url!r}"
+            )
 
     @property
     def db_path(self) -> Path:
@@ -292,12 +318,18 @@ class Settings:
         return self._slos
 
     def ensure_directories(self) -> None:
-        """Create all required directories."""
+        """Create all required directories and restrict data dir to owner-only."""
+        import os
+
         for p in [self.db_path.parent, self.chroma_path, self.kuzu_path, self.log_path]:
             p.mkdir(parents=True, exist_ok=True)
+            with contextlib.suppress(OSError):
+                os.chmod(p, 0o700)
+        with contextlib.suppress(OSError):
+            os.chmod(self.data_dir, 0o700)
 
     @classmethod
-    def from_config(cls) -> "Settings":
+    def from_config(cls) -> Settings:
         """Load settings from config.toml with environment overrides."""
         config_path = _data_dir() / "config.toml"
         user_config: dict[str, Any] = {}
@@ -315,11 +347,15 @@ class Settings:
         graph_cfg = user_config.get("graph", {})
 
         return cls(
-            data_dir=Path(os.environ.get("MEMEX_DATA_DIR", daemon_cfg.get("data_dir", str(_data_dir())))),
+            data_dir=Path(
+                os.environ.get("MEMEX_DATA_DIR", daemon_cfg.get("data_dir", str(_data_dir())))
+            ),
             log_level=os.environ.get("MEMEX_LOG_LEVEL", daemon_cfg.get("log_level", "INFO")),
-            api_host=daemon_cfg.get("api_host", "127.0.0.1"),
+            api_host=os.environ.get("MEMEX_API_HOST", daemon_cfg.get("api_host", "127.0.0.1")),
             api_port=int(os.environ.get("MEMEX_API_PORT", daemon_cfg.get("api_port", 7700))),
-            ollama_base_url=os.environ.get("MEMEX_OLLAMA_URL", daemon_cfg.get("ollama_base_url", "http://127.0.0.1:11434")),
+            ollama_base_url=os.environ.get(
+                "MEMEX_OLLAMA_URL", daemon_cfg.get("ollama_base_url", "http://127.0.0.1:11434")
+            ),
             embed_model=embed_cfg.get("model", "nomic-embed-text"),
             embed_model_version=embed_cfg.get("model_version", "1.5"),
             active_collection=embed_cfg.get("active_collection", "memex_vectors_v1"),
@@ -339,7 +375,7 @@ class Settings:
 # Singleton accessor
 # ---------------------------------------------------------------------------
 
-_settings_instance: Optional[Settings] = None
+_settings_instance: Settings | None = None
 
 
 def get_settings() -> Settings:

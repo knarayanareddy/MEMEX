@@ -8,13 +8,13 @@ INV-016: Parse failure marks document PARSE_FAILED, does not crash daemon
 INV-017: Ollama unavailability suspends embedding but does not crash daemon
 """
 
-import pytest
-
 from memex.config.settings import (
-    Priority, RawDocument, DocumentStatus, load_retention, load_redaction_patterns,
+    DocumentStatus,
+    Priority,
+    RawDocument,
 )
-from memex.ingest.queue import IngestionQueue
 from memex.ingest.browser import _is_excluded_domain, _load_excluded_domains
+from memex.ingest.queue import IngestionQueue
 
 
 class TestDeduplication:
@@ -191,8 +191,8 @@ class TestOllamaUnavailability:
 
     def test_inv017_embedder_handles_unavailable(self):
         """INV-017: Embedding fails gracefully when Ollama is down."""
-        from memex.index.embedder import Embedder
         from memex.config.settings import Settings
+        from memex.index.embedder import Embedder
 
         settings = Settings(ollama_base_url="http://127.0.0.1:19999")  # non-existent
         embedder = Embedder(settings=settings)
@@ -203,8 +203,8 @@ class TestOllamaUnavailability:
 
     def test_inv017_ollama_unavailable_detected(self):
         """INV-017: Ollama unavailability is detected."""
-        from memex.index.embedder import Embedder
         from memex.config.settings import Settings
+        from memex.index.embedder import Embedder
 
         settings = Settings(ollama_base_url="http://127.0.0.1:19999")
         embedder = Embedder(settings=settings)

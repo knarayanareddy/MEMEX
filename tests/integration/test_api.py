@@ -1,7 +1,6 @@
 """Integration tests for the API layer."""
 
 import pytest
-from unittest.mock import MagicMock, patch
 from fastapi.testclient import TestClient
 
 from memex.api.app import create_app
@@ -14,9 +13,9 @@ def test_client(tmp_path):
     settings = Settings(data_dir=tmp_path)
     settings.ensure_directories()
 
-    from memex.db.sqlite import SQLiteDatabase
     from memex.db.chroma import ChromaStore
     from memex.db.kuzu import KuzuGraph
+    from memex.db.sqlite import SQLiteDatabase
 
     sqlite = SQLiteDatabase(db_path=tmp_path / "data" / "test.db", settings=settings)
     sqlite.run_migrations()

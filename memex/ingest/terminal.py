@@ -10,7 +10,7 @@ import hashlib
 import time
 from datetime import datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING
 
 from ..config.settings import Priority, RawDocument, Settings, get_settings
 from ..observability.logging import get_logger
@@ -31,11 +31,11 @@ class TerminalIngestor:
 
     source_type = "terminal"
 
-    def __init__(self, queue: "IngestionQueue", settings: Optional[Settings] = None):
+    def __init__(self, queue: IngestionQueue, settings: Settings | None = None):
         self._settings = settings or get_settings()
         self._queue = queue
         self._running = False
-        self._thread: Optional[object] = None
+        self._thread: object | None = None
         self._last_positions: dict[Path, int] = {}
         self._seen_checksums: set[str] = set()
 
@@ -143,10 +143,9 @@ class TerminalIngestor:
     def start(self) -> None:
         """Start the terminal poller."""
         import threading
+
         self._running = True
-        self._thread = threading.Thread(
-            target=self._run_loop, daemon=True, name="ingest-terminal"
-        )
+        self._thread = threading.Thread(target=self._run_loop, daemon=True, name="ingest-terminal")
         self._thread.start()
         logger.info("terminal_ingestor_started")
 

@@ -1,10 +1,7 @@
 """Integration tests for the full pipeline."""
 
-import pytest
-
-from memex.config.settings import DocumentStatus
-from memex.parse.dispatcher import ParserDispatcher
 from memex.index.chunker import SmartChunker
+from memex.parse.dispatcher import ParserDispatcher
 from memex.protect.redactor import Redactor
 
 
@@ -105,7 +102,8 @@ class TestFullPipeline:
     def test_fts_search_after_indexing(self, sqlite_db):
         """Chunks are searchable via FTS after indexing."""
         doc_id = sqlite_db.insert_document(
-            "fs", "/unique_topic.txt",
+            "fs",
+            "/unique_topic.txt",
             b"Quantum computing uses qubits",
             "fts_test_unique_1",
         )
@@ -113,7 +111,9 @@ class TestFullPipeline:
             doc_id, "Quantum computing uses qubits for parallel processing", "plain", 7
         )
         # Insert a chunk (FTS on chunks)
-        sqlite_db.insert_chunk(doc_id, "Quantum computing uses qubits for parallel processing", 7, 0, 1, 0, 52)
+        sqlite_db.insert_chunk(
+            doc_id, "Quantum computing uses qubits for parallel processing", 7, 0, 1, 0, 52
+        )
 
         results = sqlite_db.fts_search("quantum computing")
         assert len(results) > 0
@@ -124,9 +124,7 @@ class TestFullPipeline:
         chunk_id = sqlite_db.insert_chunk(doc_id, "Python is great", 3, 0, 1, 0, 16)
 
         entity_id = sqlite_db.upsert_entity("Python", "CONCEPT")
-        sqlite_db.insert_entity_mention(
-            entity_id, doc_id, chunk_id, "Python", 0, 0.95
-        )
+        sqlite_db.insert_entity_mention(entity_id, doc_id, chunk_id, "Python", 0, 0.95)
 
         entities = sqlite_db.search_entities("Python")
         assert len(entities) >= 1

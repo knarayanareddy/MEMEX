@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import re
 import uuid
-from typing import Optional
 
 from ..config.settings import Chunk, ContentType, load_chunking
 from ..observability.logging import get_logger
@@ -54,7 +53,7 @@ class SmartChunker:
             chunks = self._chunk_prose(document_id, content, "prose")
 
         total = len(chunks)
-        for i, chunk in enumerate(chunks):
+        for chunk in chunks:
             chunk.total_chunks = total
 
         logger.debug(
@@ -74,7 +73,7 @@ class SmartChunker:
         overlap_chars = overlap_tokens * _CHARS_PER_TOKEN
 
         # Split at paragraph boundaries
-        paragraphs = re.split(r'\n\s*\n', content)
+        paragraphs = re.split(r"\n\s*\n", content)
         return self._merge_paragraphs(doc_id, paragraphs, target_chars, overlap_chars)
 
     def _chunk_code(self, doc_id: str, content: str) -> list[Chunk]:
@@ -86,10 +85,10 @@ class SmartChunker:
         overlap_chars = overlap_tokens * _CHARS_PER_TOKEN
 
         # Split at blank lines or function/class boundaries
-        blocks = re.split(r'\n(?=(?:def |class |function |async |pub |fn |impl ))', content)
+        blocks = re.split(r"\n(?=(?:def |class |function |async |pub |fn |impl ))", content)
         if len(blocks) <= 1:
             # Fallback: split at double newlines
-            blocks = re.split(r'\n\s*\n', content)
+            blocks = re.split(r"\n\s*\n", content)
 
         return self._merge_paragraphs(doc_id, blocks, target_chars, overlap_chars)
 
@@ -101,7 +100,7 @@ class SmartChunker:
         target_chars = target_tokens * _CHARS_PER_TOKEN
         overlap_chars = overlap_tokens * _CHARS_PER_TOKEN
 
-        paragraphs = re.split(r'\n\s*\n', content)
+        paragraphs = re.split(r"\n\s*\n", content)
         return self._merge_paragraphs(doc_id, paragraphs, target_chars, overlap_chars)
 
     def _merge_paragraphs(

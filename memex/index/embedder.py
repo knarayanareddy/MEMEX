@@ -8,7 +8,6 @@ Handles retry logic for Ollama unavailability.
 from __future__ import annotations
 
 import time
-from typing import Any, Optional
 
 import httpx
 
@@ -26,8 +25,8 @@ class Embedder:
 
     def __init__(
         self,
-        settings: Optional[Settings] = None,
-        chroma: Optional[ChromaStore] = None,
+        settings: Settings | None = None,
+        chroma: ChromaStore | None = None,
     ):
         self._settings = settings or get_settings()
         self._chroma = chroma or ChromaStore(settings=self._settings)
@@ -40,7 +39,7 @@ class Embedder:
         """Initialize the ChromaDB collection."""
         self._chroma.initialize()
 
-    def embed_text(self, text: str) -> Optional[list[float]]:
+    def embed_text(self, text: str) -> list[float] | None:
         """Generate embedding for a single text string."""
         try:
             response = self._client.post(
@@ -60,7 +59,7 @@ class Embedder:
             logger.error("embed_error", error=str(e))
             return None
 
-    def embed_batch(self, texts: list[str]) -> list[Optional[list[float]]]:
+    def embed_batch(self, texts: list[str]) -> list[list[float] | None]:
         """Generate embeddings for a batch of texts."""
         try:
             response = self._client.post(

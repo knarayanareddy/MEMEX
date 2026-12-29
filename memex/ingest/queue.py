@@ -10,10 +10,8 @@ from __future__ import annotations
 
 import queue
 import threading
-from typing import Optional
 
-from ..config.settings import Priority, RawDocument
-from ..config.settings import load_retention
+from ..config.settings import RawDocument, load_retention
 from ..observability.logging import get_logger
 from ..observability.metrics import get_metrics
 
@@ -33,8 +31,8 @@ class IngestionQueue:
 
     def __init__(
         self,
-        max_depth: Optional[int] = None,
-        warn_threshold: Optional[int] = None,
+        max_depth: int | None = None,
+        warn_threshold: int | None = None,
     ):
         retention = load_retention()
         queue_config = retention.get("queue", {})
@@ -42,9 +40,7 @@ class IngestionQueue:
         self._max_depth = max_depth or queue_config.get("max_depth", 500)
         self._warn_threshold = warn_threshold or queue_config.get("warn_threshold", 400)
 
-        self._queue: queue.PriorityQueue[RawDocument] = queue.PriorityQueue(
-            maxsize=self._max_depth
-        )
+        self._queue: queue.PriorityQueue[RawDocument] = queue.PriorityQueue(maxsize=self._max_depth)
         self._dropped_count = 0
         self._lock = threading.Lock()
 
@@ -85,7 +81,7 @@ class IngestionQueue:
             )
             return False
 
-    def get(self, timeout: float = 1.0) -> Optional[RawDocument]:
+    def get(self, timeout: float = 1.0) -> RawDocument | None:
         """Get the highest-priority document from the queue."""
         try:
             return self._queue.get(timeout=timeout)
@@ -112,6 +108,6 @@ class IngestionQueue:
         with self._lock:
             return self._dropped_count
 
-    def join(self, timeout: Optional[float] = None) -> None:
+    def join(self, timeout: float | None = None) -> None:
         """Block until all items are processed."""
         self._queue.join()

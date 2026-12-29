@@ -9,7 +9,6 @@ FIX: Gracefully handles tree-sitter unavailability instead of crashing.
 from __future__ import annotations
 
 import re
-from typing import Optional
 
 from ..config.settings import ContentType, ParsedDocument
 from ..observability.logging import get_logger
@@ -19,13 +18,29 @@ logger = get_logger("parse.code")
 
 # Language detection from extension
 _EXT_TO_LANG: dict[str, str] = {
-    ".py": "python", ".js": "javascript", ".ts": "typescript",
-    ".tsx": "tsx", ".jsx": "jsx", ".java": "java", ".go": "go",
-    ".rs": "rust", ".cpp": "cpp", ".c": "c", ".h": "c",
-    ".cs": "c_sharp", ".rb": "ruby", ".php": "php",
-    ".swift": "swift", ".kt": "kotlin", ".scala": "scala",
-    ".sh": "bash", ".bash": "bash", ".zsh": "bash",
-    ".sql": "sql", ".r": "r", ".jl": "julia",
+    ".py": "python",
+    ".js": "javascript",
+    ".ts": "typescript",
+    ".tsx": "tsx",
+    ".jsx": "jsx",
+    ".java": "java",
+    ".go": "go",
+    ".rs": "rust",
+    ".cpp": "cpp",
+    ".c": "c",
+    ".h": "c",
+    ".cs": "c_sharp",
+    ".rb": "ruby",
+    ".php": "php",
+    ".swift": "swift",
+    ".kt": "kotlin",
+    ".scala": "scala",
+    ".sh": "bash",
+    ".bash": "bash",
+    ".zsh": "bash",
+    ".sql": "sql",
+    ".r": "r",
+    ".jl": "julia",
 }
 
 # Track whether tree-sitter is available at import time
@@ -34,13 +49,15 @@ _TREESITTER_LANGUAGE_CACHE: dict[str, any] = {}
 
 try:
     import tree_sitter
+
     _TREESITTER_AVAILABLE = True
     logger.info("tree_sitter_available", version=getattr(tree_sitter, "__version__", "unknown"))
 except ImportError:
     logger.info("tree_sitter_not_available", fallback="regex")
 
+
 # Try to get individual language grammars
-def _get_language(lang: str) -> Optional[object]:
+def _get_language(lang: str) -> object | None:
     """Try to load a tree-sitter Language for the given lang.
 
     Tries multiple import strategies:
@@ -54,6 +71,7 @@ def _get_language(lang: str) -> Optional[object]:
     # Strategy 1: tree_sitter_languages package
     try:
         import tree_sitter_languages
+
         lang_obj = tree_sitter_languages.get_language(lang)
         _TREESITTER_LANGUAGE_CACHE[lang] = lang_obj
         return lang_obj
@@ -63,6 +81,7 @@ def _get_language(lang: str) -> Optional[object]:
     # Strategy 2: tree_sitter.Language with built-in lookup
     try:
         import tree_sitter
+
         if hasattr(tree_sitter, "Language"):
             # New API: tree_sitter.Language looks up by name
             lang_obj = tree_sitter.Language(lang)
@@ -74,7 +93,7 @@ def _get_language(lang: str) -> Optional[object]:
     return None
 
 
-def _get_parser(lang: str) -> Optional[object]:
+def _get_parser(lang: str) -> object | None:
     """Get a tree-sitter Parser for the given language, or None."""
     if not _TREESITTER_AVAILABLE:
         return None
@@ -170,6 +189,7 @@ class CodeParser(BaseParser):
     def _detect_language(filename: str) -> str:
         """Detect programming language from filename."""
         import os
+
         _, ext = os.path.splitext(filename.lower())
         return _EXT_TO_LANG.get(ext, "unknown")
 
@@ -195,19 +215,23 @@ class CodeParser(BaseParser):
     @staticmethod
     def _walk_tree(node, source: str, docstrings: list, symbols: list, language: str) -> None:
         """Recursively walk tree-sitter AST to extract symbols and docstrings."""
-        if not hasattr(node, 'type') or not hasattr(node, 'children'):
+        if not hasattr(node, "type") or not hasattr(node, "children"):
             return
 
         # Function/method/class definitions
         if node.type in (
-            "function_definition", "method_definition",
-            "function_declaration", "method_declaration",
-            "arrow_function", "class_definition",
-            "class_declaration", "decorated_definition",
+            "function_definition",
+            "method_definition",
+            "function_declaration",
+            "method_declaration",
+            "arrow_function",
+            "class_definition",
+            "class_declaration",
+            "decorated_definition",
         ):
             for child in node.children:
                 if child.type in ("identifier", "name", "property_identifier"):
-                    name = source[child.start_byte:child.end_byte]
+                    name = source[child.start_byte : child.end_byte]
                     symbols.append(name)
                 # Extract docstrings (Python string as first child of body)
                 if child.type == "block" and language == "python":
@@ -215,8 +239,8 @@ class CodeParser(BaseParser):
                         if stmt.type == "expression_statement":
                             for expr in stmt.children:
                                 if expr.type == "string":
-                                    doc = source[expr.start_byte:expr.end_byte]
-                                    docstrings.append(doc.strip('"\'').strip())
+                                    doc = source[expr.start_byte : expr.end_byte]
+                                    docstrings.append(doc.strip("\"'").strip())
                             break
 
             for child in node.children:
@@ -225,10 +249,14 @@ class CodeParser(BaseParser):
 
         for child in node.children:
             if child.type not in (
-                "function_definition", "method_definition",
-                "function_declaration", "method_declaration",
-                "arrow_function", "class_definition",
-                "class_declaration", "decorated_definition",
+                "function_definition",
+                "method_definition",
+                "function_declaration",
+                "method_declaration",
+                "arrow_function",
+                "class_definition",
+                "class_declaration",
+                "decorated_definition",
             ):
                 CodeParser._walk_tree(child, source, docstrings, symbols, language)
 
@@ -238,13 +266,13 @@ class CodeParser(BaseParser):
         symbols: list[str] = []
 
         if language == "python":
-            for m in re.finditer(r'^(?:async\s+)?def\s+(\w+)', source, re.MULTILINE):
+            for m in re.finditer(r"^(?:async\s+)?def\s+(\w+)", source, re.MULTILINE):
                 symbols.append(m.group(1))
-            for m in re.finditer(r'^class\s+(\w+)', source, re.MULTILINE):
+            for m in re.finditer(r"^class\s+(\w+)", source, re.MULTILINE):
                 symbols.append(m.group(1))
         else:
             for m in re.finditer(
-                r'(?:function|def|class|fn|struct|impl|interface|pub fn)\s+(\w+)', source
+                r"(?:function|def|class|fn|struct|impl|interface|pub fn)\s+(\w+)", source
             ):
                 symbols.append(m.group(1))
 
@@ -255,4 +283,4 @@ class CodeParser(BaseParser):
         """Fallback regex-based docstring extraction."""
         if language == "python":
             return re.findall(r'"""([\s\S]*?)"""', source)
-        return re.findall(r'/\*\*?([\s\S]*?)\*/', source)
+        return re.findall(r"/\*\*?([\s\S]*?)\*/", source)

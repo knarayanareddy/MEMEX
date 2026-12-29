@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import contextlib
+
 from ..config.settings import ContentType, ParsedDocument
 from ..observability.logging import get_logger
 from .base import BaseParser, ParserError
@@ -20,15 +22,14 @@ class PlainParser(BaseParser):
         text = None
         encoding = "utf-8"
 
-        try:
+        with contextlib.suppress(UnicodeDecodeError):
             text = raw_bytes.decode("utf-8")
-        except UnicodeDecodeError:
-            pass
 
         # Try chardet detection
         if text is None:
             try:
                 import chardet
+
                 result = chardet.detect(raw_bytes)
                 if result and result.get("encoding"):
                     encoding = result["encoding"]

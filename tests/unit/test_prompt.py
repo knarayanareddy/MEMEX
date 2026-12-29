@@ -1,9 +1,8 @@
 """Unit tests for answer prompt building and citations."""
 
-import pytest
 from datetime import datetime
 
-from memex.answer.prompt import build_prompt, build_context, SYSTEM_PROMPT
+from memex.answer.prompt import SYSTEM_PROMPT, build_context, build_prompt
 from memex.config.settings import RetrievalResult
 
 
@@ -58,10 +57,16 @@ class TestPromptBuilding:
     def test_full_prompt_structure(self):
         results = [
             RetrievalResult(
-                chunk_id="c1", document_id="d1", content="test",
-                combined_score=1.0, vector_score=1.0, keyword_score=0.0,
-                graph_score=0.0, temporal_score=1.0,
-                source_type="test", source_path="/t",
+                chunk_id="c1",
+                document_id="d1",
+                content="test",
+                combined_score=1.0,
+                vector_score=1.0,
+                keyword_score=0.0,
+                graph_score=0.0,
+                temporal_score=1.0,
+                source_type="test",
+                source_path="/t",
                 captured_at=datetime(2026, 1, 1),
                 citation_index=1,
             ),
@@ -88,18 +93,21 @@ class TestPromptBuilding:
 class TestCitationExtraction:
     def test_extract_citations(self):
         from memex.answer.chat import ChatEngine
+
         answer = "Python is great [Source 1]. It's also popular [Source 2]."
         citations = ChatEngine._extract_citations(answer)
         assert citations == {1, 2}
 
     def test_no_citations(self):
         from memex.answer.chat import ChatEngine
+
         answer = "No sources here."
         citations = ChatEngine._extract_citations(answer)
         assert citations == set()
 
     def test_repeated_citation(self):
         from memex.answer.chat import ChatEngine
+
         answer = "Fact [Source 1] and again [Source 1]."
         citations = ChatEngine._extract_citations(answer)
         assert citations == {1}

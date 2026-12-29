@@ -3,13 +3,13 @@
 import pytest
 
 from memex.config.settings import ContentType
-from memex.parse.dispatcher import ParserDispatcher
-from memex.parse.plain_parser import PlainParser
-from memex.parse.markdown_parser import MarkdownParser
+from memex.parse.base import ParserError
 from memex.parse.code_parser import CodeParser
-from memex.parse.html_parser import HTMLParser
+from memex.parse.dispatcher import ParserDispatcher
 from memex.parse.email_parser import EmailParser
-from memex.parse.pdf_parser import PDFParser
+from memex.parse.html_parser import HTMLParser
+from memex.parse.markdown_parser import MarkdownParser
+from memex.parse.plain_parser import PlainParser
 
 
 class TestPlainParser:
@@ -21,7 +21,7 @@ class TestPlainParser:
 
     def test_empty_content_raises(self):
         parser = PlainParser()
-        with pytest.raises(Exception):
+        with pytest.raises(ParserError):
             parser.parse(b"")
 
     def test_latin1_fallback(self):
@@ -33,7 +33,7 @@ class TestPlainParser:
 
     def test_whitespace_only_raises(self):
         parser = PlainParser()
-        with pytest.raises(Exception):
+        with pytest.raises(ParserError):
             parser.parse(b"   \n\t  ")
 
 
@@ -47,7 +47,7 @@ class TestMarkdownParser:
 
     def test_empty_markdown(self):
         parser = MarkdownParser()
-        with pytest.raises(Exception):
+        with pytest.raises(ParserError):
             parser.parse(b"")
 
 

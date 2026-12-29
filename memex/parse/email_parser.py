@@ -5,7 +5,6 @@ from __future__ import annotations
 import email
 from email import policy
 from email.message import EmailMessage
-from io import BytesIO
 
 from ..config.settings import ContentType, ParsedDocument
 from ..observability.logging import get_logger
@@ -82,6 +81,7 @@ class EmailParser(BaseParser):
             for part in msg.walk():
                 if part.get_content_type() == "text/html":
                     import re
+
                     html = part.get_payload(decode=True)
                     if html:
                         text = re.sub(r"<[^>]+>", " ", html.decode("utf-8", errors="replace"))

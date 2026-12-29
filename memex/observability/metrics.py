@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import time
 from collections import defaultdict
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from threading import Lock
 from typing import Any
 
@@ -17,6 +17,7 @@ from typing import Any
 @dataclass
 class MetricEntry:
     """A single metric measurement."""
+
     name: str
     value: float
     timestamp: float
@@ -49,7 +50,7 @@ class MetricsCollector:
             if len(self._histograms[name]) > 1000:
                 self._histograms[name] = self._histograms[name][-1000:]
 
-    def timer(self, name: str) -> "_TimerContext":
+    def timer(self, name: str) -> _TimerContext:
         """Get a timer context manager."""
         return _TimerContext(self, name)
 
@@ -107,7 +108,7 @@ class _TimerContext:
         self._name = name
         self._start: float = 0
 
-    def __enter__(self) -> "_TimerContext":
+    def __enter__(self) -> _TimerContext:
         self._start = time.monotonic()
         return self
 
